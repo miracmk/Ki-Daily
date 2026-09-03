@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Ki Business Daily — Sayı {{ edition.issue }} ({{ edition.date_display }}){% endblock %}
+{% block dateline %}
+<span>{{ edition.weekday_tr }}, {{ edition.date_display }}</span>
+<span>Sayı {{ edition.issue }}</span>
+{% endblock %}
+{% block content %}
+
+{% if son_dakika %}
+<div class="son-dakika">
+  <span class="son-dakika-label">🔴 Son Dakika</span>
+  <ul>
+    {% for item in son_dakika %}
+    <li><a class="clip-link" href="/articles/{{ item.slug }}.html">{{ item.headline }}</a>{% if item.is_update %} <span class="son-dakika-tag">güncellendi</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% set lead_done = namespace(value=false) %}
+{% for section in edition.sections %}
+  <h2 class="section-label">{{ section.label }}</h2>
+  <div class="columns">
+    {% for article in section.articles %}
+      {% if not lead_done.value %}
+        {% set lead_done.value = true %}
+        <div class="lead">
+          {% if article.image_url %}
+          <div class="lead-image"><img src="{{ article.image_url }}" alt="{{ article.headline }}" loading="lazy"></div>
+          {% endif %}
+          <h2><a class="clip-link" href="/articles/{{ article.slug }}.html">{{ article.headline }}</a></h2>
+          {% if article.ozet and article.ozet != article.headline %}
+          <p>{{ article.ozet }}
+          {% if article.source_name %}<span class="source-tag"> — {{ article.source_name }}</span>{% endif %}
+          </p>
+          {% elif article.source_name %}
+          <p class="source-tag">{{ article.source_name }}</p>
+          {% endif %}
+        </div>
+      {% else %}
+        <article class="brief">
+          {% if article.image_url %}
+          <div class="brief-image"><img src="{{ article.image_url }}" alt="{{ article.headline }}" loading="lazy"></div>
+          {% endif %}
+          <p class="brief-text"><a class="clip-link" href="/articles/{{ article.slug }}.html">{{ article.headline }}</a></p>
+          {% if article.ozet and article.ozet != article.headline %}<p class="brief-ozet">{{ article.ozet }}</p>{% endif %}
+          {% if article.source_name %}<p class="source-tag">{{ article.source_name }} · Sayfa {{ article.page }}</p>{% endif %}
+        </article>
+      {% endif %}
+    {% endfor %}
+  </div>
+{% endfor %}
+
+<div class="article-nav">
+  <span>{% if prev_ed %}<a href="/sayi/{{ prev_ed.issue }}.html">&larr; Sayı {{ prev_ed.issue }}</a>{% endif %}</span>
+  <span><a href="/arsiv.html">Tüm Arşiv</a></span>
+  <span>{% if next_ed %}<a href="/sayi/{{ next_ed.issue }}.html">Sayı {{ next_ed.issue }} &rarr;</a>{% endif %}</span>
+</div>
+
+{% endblock %}

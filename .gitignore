@@ -1,0 +1,9 @@
+.tokensave
+generator_backup_20260902/
+dist/
+generator/incoming/*.json
+generator/state/*.json
+generator/state/*.log
+generator/__pycache__/
+__pycache__/
+*.pyc

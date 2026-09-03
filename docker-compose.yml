@@ -1,0 +1,14 @@
+services:
+  website:
+    image: nginx:alpine
+    container_name: kidaily-website
+    restart: unless-stopped
+    networks:
+      - kidaily-net
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./dist:/usr/share/nginx/html:ro
+
+networks:
+  kidaily-net:
+    name: kidaily-net

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Arşiv — Ki Business Daily{% endblock %}
+{% block dateline %}
+<span>Arşiv</span>
+<span>{{ editions|length }} sayı</span>
+{% endblock %}
+{% block content %}
+<h2 class="section-label">Geçmiş Sayılar</h2>
+<ul class="archive-list">
+  {% for ed in editions %}
+  <li>
+    <span><a href="/sayi/{{ ed.issue }}.html">Sayı {{ ed.issue }}</a> — {{ ed.weekday_tr }}, {{ ed.date_display }}</span>
+    <span>{{ ed.sections | map(attribute='articles') | map('length') | sum }} haber</span>
+  </li>
+  {% endfor %}
+</ul>
+{% endblock %}

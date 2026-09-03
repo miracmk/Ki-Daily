@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+"""Ki Business Daily statik site derleyicisi.
+
+Yeni kullanım (Ki Daily Haberler DB):
+  build_from_haberler.py --date 2026-09-02 --vardiya Sabah
+
+Eski kullanım (Sabah Bülteni Arşivi — backward compat):
+  build.py <notion_row.json yolu> [--force]
+
+Yeni format incoming JSON:
+  {"tarih": "...", "gun": "...", "vardiya": "Sabah",
+   "articles": [{"headline","ozet","detay","image_url",
+                 "source_name","source_url","bolge","sira"}, ...]}
+
+Çıktı: state/last_build_result.json'a {"issue": N, "date": ...} yazılır.
+"""
+import html
+import json
+import re
+import sys
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader
+
+import parser as brief_parser
+
+ROOT = Path(__file__).resolve().parent
+APP_ROOT = ROOT.parent
+STATE_PATH = ROOT / "state" / "editions.json"
+LAST_RESULT_PATH = ROOT / "state" / "last_build_result.json"
+TEMPLATES_DIR = ROOT / "templates"
+DIST_DIR = APP_ROOT / "dist"
+SITE_BASE = "https://daily.kibusiness.co"
+
+WEEKDAYS_TR = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+MONTHS_TR = [
+    "", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+    "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
+]
+
+# Bölge gösterim sırası (Türkiye her zaman üstte)
+BOLGE_ORDER = [
+    "Türkiye", "E-Ticaret", "Amerika", "İngiltere", "Avrupa Birliği",
+    "Çin", "Rusya", "Tayland", "BAE/MENA",
+]
+BOLGE_LABELS = {
+    "Türkiye": "🇹🇷 Türkiye",
+    "E-Ticaret": "🛒 E-Ticaret",
+    "Amerika": "🇺🇸 Amerika",
+    "İngiltere": "🇬🇧 İngiltere",
+    "Avrupa Birliği": "🇪🇺 Avrupa Birliği",
+    "Çin": "🇨🇳 Çin",
+    "Rusya": "🇷🇺 Rusya",
+    "Tayland": "🇹🇭 Tayland",
+    "BAE/MENA": "🇦🇪 BAE / MENA",
+}
+
+
+def load_state():
+    if STATE_PATH.exists():
+        return json.loads(STATE_PATH.read_text(encoding="utf-8"))
+    return {"next_issue": 1, "next_page": 1, "editions": []}
+
+
+def save_state(state):
+    STATE_PATH.write_text(
+        json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+def slugify(text, maxlen=60):
+    text = text.lower()
+    text = (
+        text.replace("ı", "i").replace("ğ", "g").replace("ü", "u")
+        .replace("ş", "s").replace("ö", "o").replace("ç", "c")
+    )
+    text = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+    return text[:maxlen].strip("-") or "haber"
+
+
+def _bolge_sort_key(bolge):
+    try:
+        return BOLGE_ORDER.index(bolge)
+    except ValueError:
+        return len(BOLGE_ORDER)
+
+
+def build_edition_from_haberler(data: dict, state: dict):
+    """Yeni 'Ki Daily Haberler' formatından sayı üret."""
+    date_str = data["tarih"]
+    dt = datetime.strptime(date_str, "%Y-%m-%d")
+    vardiya = data.get("vardiya") or "Sabah"
+
+    raw_articles = data.get("articles") or []
+    if not raw_articles:
+        print(f"[uyarı] {date_str}: Haber listesi boş, atlanıyor.")
+        return None
+
+    # Parser ile normalize et (parse_haberler zaten sıralama yapar)
+    articles = brief_parser.parse_haberler(raw_articles)
+    if not articles:
+        print(f"[uyarı] {date_str}: İşlenebilir haber yok, atlanıyor.")
+        return None
+
+    forced_issue = data.get("sayi")
+    if forced_issue:
+        issue = int(forced_issue)
+        state["next_issue"] = max(state["next_issue"], issue + 1)
+    else:
+        issue = state["next_issue"]
+
+    # Bölgeye grupla
+    bolge_groups = defaultdict(list)
+    for art in articles:
+        bolge = art.get("bolge") or "Diğer"
+        bolge_groups[bolge].append(art)
+
+    sections = []
+    page_counter = state["next_page"]
+    for bolge in sorted(bolge_groups.keys(), key=_bolge_sort_key):
+        group_articles = bolge_groups[bolge]
+        section_label = BOLGE_LABELS.get(bolge, bolge)
+        section_articles = []
+        for art in group_articles:
+            slug = f"sayi-{issue}-{slugify(art['headline'], 40)}"
+            section_articles.append({
+                **art,
+                "page": page_counter,
+                "slug": slug,
+            })
+            page_counter += 1
+        sections.append({
+            "key": bolge.lower().replace(" ", "-"),
+            "label": section_label,
+            "articles": section_articles,
+        })
+
+    state["next_page"] = page_counter
+
+    edition = {
+        "issue": issue,
+        "date": date_str,
+        "vardiya": vardiya,
+        "weekday_tr": data.get("gun") or WEEKDAYS_TR[dt.weekday()],
+        "date_display": f"{dt.day} {MONTHS_TR[dt.month]} {dt.year}",
+        "notion_page_url": data.get("notion_page_url"),
+        "sections": sections,
+    }
+    if not forced_issue:
+        state["next_issue"] += 1
+    state["editions"].append(edition)
+    return edition
+
+
+def build_edition(row: dict, state: dict):
+    """Eski 'Sabah Bülteni Arşivi' formatı (backward compat)."""
+    date_str = row["tarih"]
+    dt = datetime.strptime(date_str, "%Y-%m-%d")
+
+    clippings = brief_parser.parse_ozet(row.get("ozet", ""))
+    if not clippings:
+        print(f"[uyarı] {date_str}: Özet'ten yayınlanabilir haber çıkarılamadı, atlanıyor.")
+        return None
+
+    forced_issue = row.get("sayi")
+    if forced_issue:
+        issue = int(forced_issue)
+        state["next_issue"] = max(state["next_issue"], issue + 1)
+    else:
+        issue = state["next_issue"]
+    articles = []
+    for art in clippings:
+        page = state["next_page"]
+        state["next_page"] += 1
+        slug = f"sayi-{issue}-{slugify(art['headline'], 40)}"
+        articles.append({**art, "page": page, "slug": slug})
+
+    edition = {
+        "issue": issue,
+        "date": date_str,
+        "vardiya": row.get("vardiya") or "Sabah",
+        "weekday_tr": row.get("gun") or WEEKDAYS_TR[dt.weekday()],
+        "date_display": f"{dt.day} {MONTHS_TR[dt.month]} {dt.year}",
+        "notion_page_url": row.get("notion_page_url"),
+        "sections": [{"key": "ozet", "label": "Günün Özeti", "articles": articles}],
+    }
+    if not forced_issue:
+        state["next_issue"] += 1
+    state["editions"].append(edition)
+    return edition
+
+
+def render_site(state: dict):
+    env = Environment(
+        loader=FileSystemLoader(str(TEMPLATES_DIR)),
+        autoescape=True,
+        trim_blocks=True,
+        lstrip_blocks=True,
+    )
+    editions = state["editions"]
+    editions_sorted = sorted(editions, key=lambda e: e["issue"])
+
+    DIST_DIR.mkdir(parents=True, exist_ok=True)
+    (DIST_DIR / "articles").mkdir(parents=True, exist_ok=True)
+    (DIST_DIR / "sayi").mkdir(parents=True, exist_ok=True)
+
+    front_tpl = env.get_template("front.html")
+    article_tpl = env.get_template("article.html")
+    archive_tpl = env.get_template("archive.html")
+
+    son_dakika = compute_son_dakika(editions_sorted)
+
+    for i, edition in enumerate(editions_sorted):
+        prev_ed = editions_sorted[i - 1] if i > 0 else None
+        next_ed = editions_sorted[i + 1] if i < len(editions_sorted) - 1 else None
+        is_latest = i == len(editions_sorted) - 1
+
+        html_out = front_tpl.render(
+            edition=edition, prev_ed=prev_ed, next_ed=next_ed, is_latest=is_latest,
+            son_dakika=son_dakika if is_latest else [],
+        )
+        (DIST_DIR / "sayi" / f"{edition['issue']}.html").write_text(html_out, encoding="utf-8")
+        if is_latest:
+            (DIST_DIR / "index.html").write_text(html_out, encoding="utf-8")
+
+        for section in edition["sections"]:
+            for art in section["articles"]:
+                art_html = article_tpl.render(
+                    edition=edition, section=section, article=art,
+                    prev_ed=prev_ed, next_ed=next_ed,
+                )
+                (DIST_DIR / "articles" / f"{art['slug']}.html").write_text(
+                    art_html, encoding="utf-8"
+                )
+
+    archive_html = archive_tpl.render(editions=list(reversed(editions_sorted)))
+    (DIST_DIR / "arsiv.html").write_text(archive_html, encoding="utf-8")
+
+    write_json_api(editions_sorted)
+    write_rss(editions_sorted)
+    write_sitemap(editions_sorted)
+    write_robots_txt()
+
+
+def _edition_api_dict(edition):
+    articles = []
+    for section in edition["sections"]:
+        for art in section["articles"]:
+            articles.append({
+                "headline": art["headline"],
+                "ozet": art.get("ozet"),
+                "detay": art.get("detay"),
+                "image_url": art.get("image_url"),
+                "source_name": art.get("source_name"),
+                "source_url": art.get("source_url"),
+                "bolge": art.get("bolge"),
+                "section": section["label"],
+                "page": art["page"],
+                "url": f"{SITE_BASE}/articles/{art['slug']}.html",
+            })
+    return {
+        "issue": edition["issue"],
+        "date": edition["date"],
+        "weekday_tr": edition["weekday_tr"],
+        "date_display": edition["date_display"],
+        "url": f"{SITE_BASE}/sayi/{edition['issue']}.html",
+        "articles": articles,
+    }
+
+
+def write_json_api(editions_sorted):
+    api_dir = DIST_DIR / "api"
+    api_dir.mkdir(parents=True, exist_ok=True)
+
+    for edition in editions_sorted:
+        data = _edition_api_dict(edition)
+        (api_dir / f"{edition['issue']}.json").write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+    if editions_sorted:
+        latest = _edition_api_dict(editions_sorted[-1])
+        (api_dir / "latest.json").write_text(
+            json.dumps(latest, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+    index = [
+        {
+            "issue": e["issue"], "date": e["date"], "weekday_tr": e["weekday_tr"],
+            "date_display": e["date_display"],
+            "url": f"{SITE_BASE}/sayi/{e['issue']}.html",
+            "article_count": sum(len(s["articles"]) for s in e["sections"]),
+        }
+        for e in reversed(editions_sorted)
+    ]
+    (api_dir / "index.json").write_text(
+        json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+def write_rss(editions_sorted, max_items=60):
+    items_xml = []
+    for edition in reversed(editions_sorted):
+        pub_dt = datetime.strptime(edition["date"], "%Y-%m-%d")
+        pub_hour = "22:00:00" if edition.get("vardiya") == "Akşam" else "08:00:00"
+        pub_date = pub_dt.strftime(f"%a, %d %b %Y {pub_hour} +0300")
+        for section in edition["sections"]:
+            for art in section["articles"]:
+                url = f"{SITE_BASE}/articles/{art['slug']}.html"
+                title = html.escape(art["headline"])
+                desc = html.escape(art.get("detay") or art.get("ozet") or art["headline"])
+                items_xml.append(f"""  <item>
+    <title>{title}</title>
+    <link>{url}</link>
+    <guid isPermaLink="true">{url}</guid>
+    <pubDate>{pub_date}</pubDate>
+    <category>{html.escape(section['label'])}</category>
+    <description>{desc}</description>
+  </item>""")
+                if len(items_xml) >= max_items:
+                    break
+            if len(items_xml) >= max_items:
+                break
+        if len(items_xml) >= max_items:
+            break
+
+    rss = f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+  <title>Ki Business Daily</title>
+  <link>{SITE_BASE}/</link>
+  <description>Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi üzerine günlük yapay zekâ bülteni.</description>
+  <language>tr</language>
+{chr(10).join(items_xml)}
+</channel>
+</rss>
+"""
+    (DIST_DIR / "feed.xml").write_text(rss, encoding="utf-8")
+
+
+def compute_son_dakika(editions_sorted, limit=5):
+    """Tüm sayılardaki makaleleri en son eklenen/güncellenen sırayla
+    (published_at/updated_at) sıralayıp ilk `limit` tanesini döner —
+    ana sayfadaki "🔴 Son Dakika" bandı için."""
+    flat = []
+    for edition in editions_sorted:
+        for section in edition["sections"]:
+            for art in section["articles"]:
+                stamp = art.get("updated_at") or art.get("published_at") or edition["date"]
+                flat.append({
+                    "headline": art["headline"],
+                    "slug": art["slug"],
+                    "stamp": stamp,
+                    "is_update": bool(art.get("updated_at") and art.get("updated_at") != art.get("published_at")),
+                })
+    flat.sort(key=lambda a: a["stamp"] or "", reverse=True)
+    return flat[:limit]
+
+
+def write_sitemap(editions_sorted):
+    """SEO/GEO: arama motorlarının ve AI crawler'ların tüm sayı ve makale
+    URL'lerini keşfetmesi için sitemap.xml üretir."""
+    latest_date = editions_sorted[-1]["date"] if editions_sorted else datetime.now().strftime("%Y-%m-%d")
+    urls = [(f"{SITE_BASE}/", latest_date), (f"{SITE_BASE}/arsiv.html", latest_date)]
+    for edition in editions_sorted:
+        edition_lastmod = edition["date"]
+        urls.append((f"{SITE_BASE}/sayi/{edition['issue']}.html", edition_lastmod))
+        for section in edition["sections"]:
+            for art in section["articles"]:
+                lastmod = (art.get("updated_at") or art.get("published_at") or edition_lastmod)
+                lastmod = lastmod[:10] if lastmod else edition_lastmod
+                urls.append((f"{SITE_BASE}/articles/{art['slug']}.html", lastmod))
+
+    entries = "\n".join(
+        f"  <url><loc>{html.escape(u)}</loc><lastmod>{lm}</lastmod></url>" for u, lm in urls
+    )
+    sitemap = f"""<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+{entries}
+</urlset>
+"""
+    (DIST_DIR / "sitemap.xml").write_text(sitemap, encoding="utf-8")
+
+
+def write_robots_txt():
+    """SEO/GEO: arama motoru ve AI crawler'lara (GPTBot, ClaudeBot,
+    PerplexityBot dahil) siteyi taramaları için açık izin verir."""
+    robots = f"""User-agent: *
+Allow: /
+
+Sitemap: {SITE_BASE}/sitemap.xml
+"""
+    (DIST_DIR / "robots.txt").write_text(robots, encoding="utf-8")
+
+
+def main():
+    if len(sys.argv) < 2:
+        raise SystemExit(__doc__)
+    force = "--force" in sys.argv
+    row_path = Path(sys.argv[1]).resolve()
+    if not row_path.exists():
+        raise SystemExit(f"Dosya bulunamadı: {row_path}")
+
+    row = json.loads(row_path.read_text(encoding="utf-8"))
+    date_str = row["tarih"]
+    vardiya = row.get("vardiya") or "Sabah"
+
+    state = load_state()
+    existing = next(
+        (e for e in state["editions"] if e["date"] == date_str and e.get("vardiya", "Sabah") == vardiya),
+        None,
+    )
+    if existing and not force:
+        print(f"[atlandı] {date_str} için sayı zaten mevcut (Sayı {existing['issue']}, --force ile yeniden derle).")
+        LAST_RESULT_PATH.write_text(
+            json.dumps(
+                {"issue": existing["issue"], "date": date_str,
+                 "notion_page_url": row.get("notion_page_url"), "skipped": True},
+                ensure_ascii=False, indent=2,
+            ),
+            encoding="utf-8",
+        )
+        render_site(state)
+        return
+
+    # Yeni format mı eski format mı?
+    if "articles" in row and isinstance(row["articles"], list):
+        edition = build_edition_from_haberler(row, state)
+    else:
+        edition = build_edition(row, state)
+
+    save_state(state)
+    render_site(state)
+    if edition:
+        LAST_RESULT_PATH.write_text(
+            json.dumps(
+                {"issue": edition["issue"], "date": edition["date"],
+                 "notion_page_url": edition.get("notion_page_url"), "skipped": False},
+                ensure_ascii=False, indent=2,
+            ),
+            encoding="utf-8",
+        )
+        print(f"[tamam] Sayı {edition['issue']} ({edition['date']}) yayınlandı.")
+
+
+if __name__ == "__main__":
+    main()

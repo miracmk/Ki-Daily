@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Ki Business Daily{% endblock %}</title>
+{% block meta_description %}
+<meta name="description" content="Ki Business Daily — Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi üzerine günlük yapay zekâ bülteni.">
+{% endblock %}
+{% block canonical %}
+<link rel="canonical" href="https://daily.kibusiness.co/">
+{% endblock %}
+<link rel="alternate" type="application/rss+xml" title="Ki Business Daily RSS" href="/feed.xml">
+<meta name="robots" content="index, follow, max-image-preview:large">
+{% block og_tags %}
+<meta property="og:site_name" content="Ki Business Daily">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:title" content="Ki Business Daily">
+<meta property="og:description" content="Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi üzerine günlük yapay zekâ bülteni.">
+<meta property="og:url" content="https://daily.kibusiness.co/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Ki Business Daily">
+<meta name="twitter:description" content="Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi üzerine günlük yapay zekâ bülteni.">
+{% endblock %}
+{% block json_ld %}
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"NewsMediaOrganization","name":"Ki Business Daily","url":"https://daily.kibusiness.co/","logo":"https://daily.kibusiness.co/favicon.png","sameAs":[]}
+</script>
+{% endblock %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;0,8..60,900;1,8..60,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1a1a1a; --paper:#f7f3e9; --paper-2:#efe8d8; --rule:#1a1a1a;
+    --accent:#7a1f1f; --muted:#5a5347;
+    /* Okuma dostu font çifti: gövde metni ekranda okunması için tasarlanmış
+       bir serif (Source Serif 4), küçük/etiket metinler için temiz bir
+       sans-serif (Inter) — eski Georgia/Times New Roman ekranda daha az
+       okunaklıydı. */
+    --font-serif:'Source Serif 4',Georgia,'Times New Roman',serif;
+    --font-sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:var(--font-serif); line-height:1.6;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  a{color:var(--accent)}
+  /* Küçük/etiket metinler için sans-serif — küçük punto serifte daha zor
+     okunur, uppercase etiketler ve meta bilgiler için sans daha net. */
+  .top-rule, .dateline, .section-label, .source-tag, .brief-ozet,
+  .son-dakika-label, .son-dakika-tag, .article-meta, .archive-list,
+  .subscribe h4, .subscribe p, .subscribe input, .subscribe button,
+  footer .fine-print, .article-nav{
+    font-family:var(--font-sans);
+  }
+  .wrap{max-width:1040px;margin:0 auto;padding:0 18px}
+
+  header.masthead{border-bottom:5px double var(--rule); padding:16px 0 8px}
+  .masthead .top-rule{display:flex;justify-content:space-between;font-size:11px;
+    letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+    border-bottom:1px solid var(--rule);padding-bottom:5px;margin-bottom:8px}
+  .masthead .nameplate{display:flex;align-items:center;justify-content:center;gap:14px;margin:2px 0}
+  .masthead .nameplate .flourish{color:var(--accent);font-size:15px;letter-spacing:.3em;flex:0 0 auto}
+  .masthead h1{
+    text-align:center;font-size:60px;font-weight:900;letter-spacing:.01em;margin:0;
+    line-height:1;
+  }
+  .masthead h1 a{color:var(--ink);text-decoration:none}
+  .masthead .tagline{text-align:center;font-style:italic;color:var(--muted);
+    font-size:13px;margin:6px 0 10px;letter-spacing:.02em}
+  .masthead .dateline{display:flex;justify-content:space-between;align-items:center;
+    border-top:1.5px solid var(--rule);border-bottom:1.5px solid var(--rule);
+    padding:5px 0;font-size:12px;text-transform:uppercase;letter-spacing:.06em;font-weight:bold}
+  .masthead .dateline span:nth-child(2){letter-spacing:.3em;color:var(--muted);font-weight:normal}
+
+  main{padding:26px 0 10px}
+  .section-label{font-size:13px;text-transform:uppercase;letter-spacing:.12em;
+    color:var(--accent);border-bottom:2px solid var(--accent);
+    display:inline-block;margin:26px 0 12px;font-family:Georgia,serif;font-weight:bold}
+  .columns{column-count:2;column-gap:36px;column-rule:1px solid #d8cfba}
+  @media (max-width:680px){.columns{column-count:1;column-rule:none}}
+  article.brief{break-inside:avoid;margin:0 0 22px;padding:16px 18px;
+    background:#fffef9;border:1px solid #d8cfba;box-shadow:1px 2px 5px rgba(0,0,0,.08);
+    transform:rotate(var(--tilt,-.3deg))}
+  article.brief:nth-child(3n+2){--tilt:.4deg}
+  article.brief:nth-child(3n){--tilt:-.6deg}
+  article.brief .brief-text{margin:0 0 6px;font-size:16px;line-height:1.6;
+    font-weight:normal;text-align:justify;hyphens:auto}
+  article.brief .brief-text a{text-decoration:none;color:var(--ink);cursor:pointer;
+    font-weight:bold}
+  article.brief .brief-text a:hover{color:var(--accent)}
+  article.brief p{margin:0;color:#332f28;font-size:15.5px;line-height:1.65;
+    text-align:justify;hyphens:auto}
+  article.brief .brief-ozet{margin:4px 0 0;font-size:14px;color:#5a5347;
+    text-align:justify;hyphens:auto}
+  .source-tag{font-size:12px;color:var(--muted);font-style:italic}
+  a.clip-link{border-bottom:1px dotted var(--accent)}
+
+  /* Görseller */
+  .lead-image{margin:0 0 12px;border:1px solid #d8cfba;overflow:hidden;
+    max-height:320px;background:#fffef9}
+  .lead-image img{width:100%;height:320px;object-fit:cover;display:block}
+  .brief-image{margin:0 0 6px;border:1px solid #d8cfba;overflow:hidden;
+    max-height:140px;background:#fffef9}
+  .brief-image img{width:100%;height:140px;object-fit:cover;display:block}
+  .article-image{margin:0 0 18px;border:1px solid var(--rule);overflow:hidden;
+    max-height:380px;background:var(--paper-2)}
+  .article-image img{width:100%;height:380px;object-fit:cover;display:block}
+  @media (max-width:680px){
+    .lead-image img{height:200px}
+    .brief-image img{height:110px}
+    .article-image img{height:220px}
+  }
+
+  .son-dakika{border:1px solid var(--accent);background:#fdf3f0;margin:0 0 20px;
+    padding:10px 16px;column-span:all}
+  .son-dakika-label{display:block;font-size:12px;font-weight:bold;text-transform:uppercase;
+    letter-spacing:.08em;color:var(--accent);margin-bottom:6px}
+  .son-dakika ul{list-style:none;margin:0;padding:0}
+  .son-dakika li{font-size:14.5px;padding:3px 0;border-top:1px dotted #e0c9c0}
+  .son-dakika li:first-child{border-top:none}
+  .son-dakika li a{color:var(--ink);text-decoration:none;font-weight:bold}
+  .son-dakika li a:hover{color:var(--accent)}
+  .son-dakika-tag{font-size:11px;color:var(--accent);text-transform:uppercase;
+    letter-spacing:.05em;font-weight:normal}
+
+  .lead{column-span:all;border-bottom:2px solid var(--rule);padding-bottom:20px;margin-bottom:8px}
+  .lead h2{font-size:36px;line-height:1.18;margin:0 0 12px;font-weight:900;letter-spacing:-.01em}
+  .lead h2 a{color:var(--ink);text-decoration:none}
+  .lead p{font-size:17.5px;line-height:1.7;max-width:720px;text-align:justify;hyphens:auto}
+  .lead p::first-letter{font-size:56px;float:left;line-height:.78;padding:4px 8px 0 0;
+    font-family:Georgia,serif;font-weight:bold;color:var(--accent)}
+
+  .article-page h1{font-size:32px;line-height:1.28;margin:18px 0 6px;font-weight:900}
+  .article-meta{font-size:13px;color:var(--muted);text-transform:uppercase;
+    letter-spacing:.05em;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
+    padding:6px 0;margin-bottom:18px}
+  .article-body{font-size:18.5px;line-height:1.75;max-width:680px;text-align:justify;hyphens:auto}
+  .article-nav{display:flex;justify-content:space-between;margin:30px 0;
+    font-size:14px;text-transform:uppercase;letter-spacing:.03em}
+
+  .archive-list{list-style:none;padding:0}
+  .archive-list li{padding:10px 0;border-bottom:1px solid var(--paper-2);display:flex;
+    justify-content:space-between;gap:12px}
+
+  footer{border-top:4px double var(--rule);margin-top:30px;padding:22px 0 30px}
+  .subscribe{background:var(--paper-2);border:1px solid var(--rule);padding:20px;
+    text-align:center;max-width:520px;margin:0 auto}
+  .subscribe h4{margin:0 0 4px;text-transform:uppercase;letter-spacing:.08em;font-size:15px}
+  .subscribe p{margin:0 0 14px;color:var(--muted);font-size:13px}
+  .subscribe form{display:flex;gap:8px}
+  .subscribe input[type=email]{flex:1;padding:10px;border:1px solid var(--rule);
+    font-family:inherit;font-size:14px;background:#fff}
+  .subscribe button{padding:10px 18px;border:1px solid var(--rule);background:var(--ink);
+    color:var(--paper);font-family:inherit;font-size:14px;text-transform:uppercase;
+    letter-spacing:.05em;cursor:pointer}
+  .subscribe button:hover{background:var(--accent);border-color:var(--accent)}
+  .subscribe .msg{margin-top:10px;font-size:13px;min-height:16px}
+  footer .fine-print{text-align:center;color:var(--muted);font-size:12px;margin-top:18px}
+
+  /* Habere tıklayınca açılan "kupür" çerçevesi (frame/modal) */
+  dialog#ki-daily-modal{
+    border:none;padding:0;background:transparent;max-width:min(720px,92vw);
+    width:100%;max-height:88vh;
+  }
+  dialog#ki-daily-modal::backdrop{background:rgba(26,20,14,.55)}
+  .modal-card{background:var(--paper);border:1px solid var(--rule);
+    box-shadow:0 12px 40px rgba(0,0,0,.35);height:80vh;display:flex;flex-direction:column}
+  .modal-card .modal-bar{display:flex;justify-content:flex-end;
+    border-bottom:1px solid var(--rule);padding:6px 10px;background:var(--paper-2)}
+  .modal-card .modal-bar button{border:1px solid var(--rule);background:var(--ink);
+    color:var(--paper);font-family:inherit;font-size:13px;padding:4px 10px;cursor:pointer}
+  .modal-card iframe{flex:1;border:none;width:100%}
+
+  html.embedded header.masthead,
+  html.embedded footer,
+  html.embedded .article-nav{display:none}
+  html.embedded main{padding-top:6px}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="wrap">
+    <div class="top-rule">
+      <span>Yapay Zekâ Bülteni</span>
+      <span>daily.kibusiness.co</span>
+    </div>
+    <div class="nameplate">
+      <span class="flourish">❧ ❧ ❧</span>
+      <h1 lang="en"><a href="/">KI BUSINESS DAILY</a></h1>
+      <span class="flourish">❧ ❧ ❧</span>
+    </div>
+    <div class="tagline">Türkiye gündemi · E-ticaret hukuku · Girişim ekosistemi — her gün, yapay zekâ ile derlenir.</div>
+    <div class="dateline">
+      {% block dateline %}<span>&nbsp;</span><span>&nbsp;</span>{% endblock %}
+    </div>
+  </div>
+</header>
+<main class="wrap">
+{% block content %}{% endblock %}
+</main>
+<dialog id="ki-daily-modal">
+  <div class="modal-card">
+    <div class="modal-bar"><button type="button" id="ki-daily-modal-close">Kapat ✕</button></div>
+    <iframe id="ki-daily-modal-frame" src="about:blank"></iframe>
+  </div>
+</dialog>
+<footer>
+  <div class="wrap">
+    <div class="subscribe">
+      <h4>Bültene Abone Ol</h4>
+      <p>Her sabah e-postana düşsün.</p>
+      <form id="ki-daily-subscribe-form">
+        <input type="email" name="email" placeholder="eposta@adresin.com" required>
+        <button type="submit">Abone Ol</button>
+      </form>
+      <div class="msg" id="ki-daily-subscribe-msg"></div>
+    </div>
+    <p class="fine-print">
+      <a href="/">Ön Sayfa</a> · <a href="/arsiv.html">Arşiv</a> · <a href="/feed.xml">RSS</a> ·
+      © {{ edition.date[:4] if edition is defined else "2026" }} Ki Business Daily —
+      içerik Ki-Aetheris tarafından derlenir, insan editör onayından geçmez.
+    </p>
+  </div>
+</footer>
+<script>
+(function(){
+  if (new URLSearchParams(location.search).get('embed')) {
+    document.documentElement.classList.add('embedded');
+  }
+  var modal = document.getElementById('ki-daily-modal');
+  var frame = document.getElementById('ki-daily-modal-frame');
+  var closeBtn = document.getElementById('ki-daily-modal-close');
+  if (modal && frame) {
+    document.querySelectorAll('a.clip-link').forEach(function(a){
+      a.addEventListener('click', function(e){
+        e.preventDefault();
+        frame.src = a.getAttribute('href') + '?embed=1';
+        modal.showModal();
+      });
+    });
+    function closeModal(){ modal.close(); frame.src = 'about:blank'; }
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', function(e){ if (e.target === modal) closeModal(); });
+    modal.addEventListener('close', function(){ frame.src = 'about:blank'; });
+  }
+})();
+(function(){
+  var form = document.getElementById('ki-daily-subscribe-form');
+  var msg = document.getElementById('ki-daily-subscribe-msg');
+  if(!form) return;
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    var email = form.email.value.trim();
+    msg.textContent = 'Gönderiliyor…';
+    fetch('https://n8n.kibusiness.co/webhook/ki-daily-subscribe', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email: email})
+    }).then(function(r){
+      if(r.ok){
+        msg.textContent = 'Teşekkürler! Abone oldun.';
+        form.reset();
+      } else {
+        msg.textContent = 'Bir şeyler ters gitti, tekrar dener misin?';
+      }
+    }).catch(function(){
+      msg.textContent = 'Bağlantı hatası, tekrar dener misin?';
+    });
+  });
+})();
+</script>
+</body>
+</html>

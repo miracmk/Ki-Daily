@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% set article_url = "https://daily.kibusiness.co/articles/" ~ article.slug ~ ".html" %}
+{% set article_desc = (article.ozet or article.detay or article.headline) %}
+{% set date_published = article.published_at or (edition.date ~ "T08:00:00+03:00") %}
+{% set date_modified = article.updated_at or date_published %}
+{% block title %}{{ article.headline }} — Ki Business Daily{% endblock %}
+{% block meta_description %}
+<meta name="description" content="{{ article_desc }}">
+{% endblock %}
+{% block canonical %}
+<link rel="canonical" href="{{ article_url }}">
+{% endblock %}
+{% block og_tags %}
+<meta property="og:site_name" content="Ki Business Daily">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:title" content="{{ article.headline }}">
+<meta property="og:description" content="{{ article_desc }}">
+<meta property="og:url" content="{{ article_url }}">
+{% if article.image_url %}<meta property="og:image" content="{{ article.image_url }}">{% endif %}
+<meta property="article:published_time" content="{{ date_published }}">
+<meta property="article:modified_time" content="{{ date_modified }}">
+{% if article.bolge %}<meta property="article:section" content="{{ article.bolge }}">{% endif %}
+<meta name="twitter:card" content="{{ 'summary_large_image' if article.image_url else 'summary' }}">
+<meta name="twitter:title" content="{{ article.headline }}">
+<meta name="twitter:description" content="{{ article_desc }}">
+{% if article.image_url %}<meta name="twitter:image" content="{{ article.image_url }}">{% endif %}
+{% endblock %}
+{% block json_ld %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "NewsArticle",
+  "headline": {{ article.headline | tojson }},
+  "description": {{ article_desc | tojson }},
+  {% if article.image_url %}"image": [{{ article.image_url | tojson }}],{% endif %}
+  "datePublished": {{ date_published | tojson }},
+  "dateModified": {{ date_modified | tojson }},
+  "inLanguage": "tr-TR",
+  "articleSection": {{ (article.bolge or "Genel") | tojson }},
+  "author": {"@type": "Organization", "name": "Ki Business Daily", "url": "https://daily.kibusiness.co/"},
+  "publisher": {"@type": "Organization", "name": "Ki Business Daily", "url": "https://daily.kibusiness.co/"},
+  "mainEntityOfPage": {"@type": "WebPage", "@id": {{ article_url | tojson }}}
+  {% if article.source_url %},"isBasedOn": {{ article.source_url | tojson }}{% endif %}
+}
+</script>
+{% endblock %}
+{% block dateline %}
+<span>{{ edition.weekday_tr }}, {{ edition.date_display }}</span>
+<span>Sayı {{ edition.issue }}</span>
+{% endblock %}
+{% block content %}
+<div class="article-page">
+  {% if article.image_url %}
+  <div class="article-image"><img src="{{ article.image_url }}" alt="{{ article.headline }}"></div>
+  {% endif %}
+  <h1>{{ article.headline }}</h1>
+  <div class="article-meta">
+    {{ section.label }} · Sayı {{ edition.issue }} · Sayfa {{ article.page }}
+    {% if article.source_name %} · Kaynak: {{ article.source_name }}{% endif %}
+    <time datetime="{{ date_published }}">{{ edition.weekday_tr }}, {{ edition.date_display }}</time>
+    {% if article.updated_at and article.updated_at != article.published_at %}
+    · <span>Güncellendi: <time datetime="{{ date_modified }}">{{ date_modified[:16] | replace("T"," ") }}</time></span>
+    {% endif %}
+  </div>
+  <div class="article-body">
+    {% if article.detay %}
+      <p>{{ article.detay }}</p>
+    {% elif article.ozet %}
+      <p>{{ article.ozet }}</p>
+    {% else %}
+      <p>{{ article.headline }}</p>
+    {% endif %}
+    {% if article.source_url %}<p><a href="{{ article.source_url }}" rel="nofollow noopener" target="_blank">Kaynağa git &rarr;</a></p>{% endif %}
+  </div>
+  <div class="article-nav">
+    <span><a href="/sayi/{{ edition.issue }}.html">&larr; Sayı {{ edition.issue }} Ön Sayfa</a></span>
+    <span><a href="/">Bugünkü Sayı</a></span>
+  </div>
+</div>
+{% endblock %}
