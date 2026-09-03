@@ -11,6 +11,9 @@
 <link rel="canonical" href="https://daily.kibusiness.co/">
 {% endblock %}
 <link rel="alternate" type="application/rss+xml" title="Ki Business Daily RSS" href="/feed.xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="robots" content="index, follow, max-image-preview:large">
 {% block og_tags %}
 <meta property="og:site_name" content="Ki Business Daily">
@@ -65,6 +68,13 @@
     border-bottom:1px solid var(--rule);padding-bottom:5px;margin-bottom:8px}
   .masthead .nameplate{display:flex;align-items:center;justify-content:center;gap:14px;margin:2px 0}
   .masthead .nameplate .flourish{color:var(--accent);font-size:15px;letter-spacing:.3em;flex:0 0 auto}
+  .masthead .brand-mark{display:inline-flex;flex:0 0 auto}
+  .masthead .brand-mark img{display:block;height:46px;width:auto}
+  @media (max-width:520px){
+    .masthead .brand-mark img{height:30px}
+    .masthead .nameplate{flex-direction:column;gap:6px}
+    .masthead .nameplate .flourish{display:none}
+  }
   .masthead h1{
     text-align:center;font-size:60px;font-weight:900;letter-spacing:.01em;margin:0;
     line-height:1;
@@ -180,6 +190,33 @@
   html.embedded footer,
   html.embedded .article-nav{display:none}
   html.embedded main{padding-top:6px}
+
+  /* Ki Play / Radyo — 24 saat çalan okuma müziği anahtarı */
+  .ki-player{position:fixed;right:14px;bottom:14px;z-index:40;
+    background:var(--paper-2);border:1px solid var(--rule);
+    box-shadow:2px 3px 8px rgba(0,0,0,.18);
+    padding:7px 10px;display:flex;align-items:center;gap:9px;
+    font-family:var(--font-sans)}
+  html.embedded .ki-player{display:none}
+  .ki-player-switch{display:flex;align-items:center;gap:0;user-select:none}
+  .ki-player-zone{background:none;border:none;font-family:inherit;font-size:10px;
+    text-transform:uppercase;letter-spacing:.07em;font-weight:700;color:var(--muted);
+    cursor:pointer;padding:4px 5px;line-height:1}
+  .ki-player-zone[aria-pressed="true"]{color:var(--accent)}
+  .ki-player-track{position:relative;width:46px;height:18px;background:var(--paper);
+    border:1px solid var(--rule);border-radius:2px;margin:0 1px;flex:0 0 auto}
+  .ki-player-knob{position:absolute;top:1px;left:16px;width:14px;height:14px;
+    background:var(--ink);border-radius:1px;transition:left .18s ease,background .18s ease}
+  .ki-player[data-state="play"] .ki-player-knob{left:1px;background:var(--accent)}
+  .ki-player[data-state="radio"] .ki-player-knob{left:31px;background:var(--accent)}
+  .ki-player-vol{display:flex;align-items:center}
+  .ki-player-vol input[type=range]{width:52px;accent-color:var(--accent)}
+  .ki-player .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;
+    clip:rect(0,0,0,0);white-space:nowrap}
+  @media (max-width:680px){
+    .ki-player{right:8px;bottom:8px;padding:6px 8px;gap:6px}
+    .ki-player-vol input[type=range]{width:38px}
+  }
 </style>
 </head>
 <body>
@@ -190,7 +227,7 @@
       <span>daily.kibusiness.co</span>
     </div>
     <div class="nameplate">
-      <span class="flourish">❧ ❧ ❧</span>
+      <a href="/" class="brand-mark"><img src="/static/logo-mark.png" alt="Ki Business Daily logosu" width="40" height="46"></a>
       <h1 lang="en"><a href="/">KI BUSINESS DAILY</a></h1>
       <span class="flourish">❧ ❧ ❧</span>
     </div>
@@ -203,6 +240,19 @@
 <main class="wrap">
 {% block content %}{% endblock %}
 </main>
+<div class="ki-player" id="ki-player" data-state="off">
+  <div class="ki-player-switch" role="group" aria-label="Arka plan müziği">
+    <button type="button" class="ki-player-zone" data-mode="play" aria-pressed="false" title="Ki Play — sessiz okuma müziği">Ki Play</button>
+    <span class="ki-player-track"><span class="ki-player-knob"></span></span>
+    <button type="button" class="ki-player-zone" data-mode="radio" aria-pressed="false" title="Radyo — 7/24 canlı yayın">Radyo</button>
+  </div>
+  <span class="ki-player-vol">
+    <label for="ki-player-volume" class="sr-only">Ses düzeyi</label>
+    <input type="range" id="ki-player-volume" min="0" max="100" value="35">
+  </span>
+  <audio id="ki-player-audio-play" preload="none" loop src="/static/ki-play.mp3"></audio>
+  <audio id="ki-player-audio-radio" preload="none" src="https://ice1.somafm.com/groovesalad-128-mp3"></audio>
+</div>
 <dialog id="ki-daily-modal">
   <div class="modal-card">
     <div class="modal-bar"><button type="button" id="ki-daily-modal-close">Kapat ✕</button></div>
@@ -271,6 +321,44 @@
     }).catch(function(){
       msg.textContent = 'Bağlantı hatası, tekrar dener misin?';
     });
+  });
+})();
+(function(){
+  var root = document.getElementById('ki-player');
+  if (!root) return;
+  var playBtn = root.querySelector('[data-mode="play"]');
+  var radioBtn = root.querySelector('[data-mode="radio"]');
+  var audioPlay = document.getElementById('ki-player-audio-play');
+  var audioRadio = document.getElementById('ki-player-audio-radio');
+  var volume = document.getElementById('ki-player-volume');
+
+  var savedVol = parseInt(localStorage.getItem('ki-player-volume') || '35', 10);
+  if (isNaN(savedVol) || savedVol < 0 || savedVol > 100) savedVol = 35;
+  volume.value = savedVol;
+  audioPlay.volume = savedVol / 100;
+  audioRadio.volume = savedVol / 100;
+
+  function setState(state){
+    root.setAttribute('data-state', state);
+    playBtn.setAttribute('aria-pressed', String(state === 'play'));
+    radioBtn.setAttribute('aria-pressed', String(state === 'radio'));
+    audioPlay.pause();
+    audioRadio.pause();
+    if (state === 'play') audioPlay.play().catch(function(){});
+    if (state === 'radio') audioRadio.play().catch(function(){});
+  }
+
+  playBtn.addEventListener('click', function(){
+    setState(root.getAttribute('data-state') === 'play' ? 'off' : 'play');
+  });
+  radioBtn.addEventListener('click', function(){
+    setState(root.getAttribute('data-state') === 'radio' ? 'off' : 'radio');
+  });
+  volume.addEventListener('input', function(){
+    var v = parseInt(volume.value, 10);
+    audioPlay.volume = v / 100;
+    audioRadio.volume = v / 100;
+    try { localStorage.setItem('ki-player-volume', String(v)); } catch (e) {}
   });
 })();
 </script>

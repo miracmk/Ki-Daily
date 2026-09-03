@@ -17,6 +17,7 @@ Yeni format incoming JSON:
 import html
 import json
 import re
+import shutil
 import sys
 from collections import defaultdict
 from datetime import datetime
@@ -31,8 +32,24 @@ APP_ROOT = ROOT.parent
 STATE_PATH = ROOT / "state" / "editions.json"
 LAST_RESULT_PATH = ROOT / "state" / "last_build_result.json"
 TEMPLATES_DIR = ROOT / "templates"
+STATIC_DIR = ROOT / "static"
 DIST_DIR = APP_ROOT / "dist"
 SITE_BASE = "https://daily.kibusiness.co"
+
+
+def copy_static():
+    """Logo/favicon/audio gibi değişmeyen dosyaları dist/static/'e kopyalar."""
+    if not STATIC_DIR.exists():
+        return
+    dest = DIST_DIR / "static"
+    dest.mkdir(parents=True, exist_ok=True)
+    for src in STATIC_DIR.iterdir():
+        if src.is_file():
+            shutil.copy2(src, dest / src.name)
+    for name in ("favicon.ico", "favicon.png", "apple-touch-icon.png"):
+        src = STATIC_DIR / name
+        if src.exists():
+            shutil.copy2(src, DIST_DIR / name)
 
 WEEKDAYS_TR = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
 MONTHS_TR = [
@@ -205,6 +222,7 @@ def render_site(state: dict):
     DIST_DIR.mkdir(parents=True, exist_ok=True)
     (DIST_DIR / "articles").mkdir(parents=True, exist_ok=True)
     (DIST_DIR / "sayi").mkdir(parents=True, exist_ok=True)
+    copy_static()
 
     front_tpl = env.get_template("front.html")
     article_tpl = env.get_template("article.html")
