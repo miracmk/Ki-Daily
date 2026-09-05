@@ -4,9 +4,12 @@ import hashlib
 import base64
 import os
 import time
+import logging
 from typing import Optional, Dict
 from .config import get_settings
 from .db import db_session
+
+logger = logging.getLogger(__name__)
 
 
 def base64url_encode(data: bytes) -> str:
@@ -175,4 +178,8 @@ def verify_token(token: str, expected_purpose: str) -> Optional[Dict]:
         return result
 
     except Exception as e:
+        # Fable denetiminde bulundu: bu except daha önce hatayı tamamen yutuyordu —
+        # bugünkü "extra" NameError'ı ayları bulan bir süre bu yüzden fark edilmedi.
+        # Artık loglanıyor, ama davranış aynı kalıyor (token geçersiz sayılır).
+        logger.warning(f"verify_token failed (purpose={expected_purpose}): {e}")
         return None

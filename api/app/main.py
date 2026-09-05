@@ -19,9 +19,13 @@ app = FastAPI(
 )
 
 # Add CORS middleware
+# NOT: allow_origins=["*"] + allow_credentials=True birlikte spec-dışı bir
+# kombinasyondu (Fable denetiminde bulundu) — credentials:'include' kullanan
+# /me, /me/profile, /me/preferences, /referral/create gibi endpoint'ler için
+# origin artık explicit olarak sabitlendi.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["https://daily.kibusiness.co"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
