@@ -163,25 +163,30 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
     settings = get_settings()
     admin_settings = get_admin_settings()
 
-    # Subscriber tercihlerini al
+    # Subscriber tercihlerini al (F3: digest_mode dahil)
     dont_want_topics = set()
     is_ki_business_daily_member = False
+    digest_mode = 'full'  # Default
     try:
         with db_session() as conn:
-            # Personalize flag'ı kontrol et (= Ki Business Daily Aboneliği'ne kayıtlı mı)
+            # Personalize flag'ı kontrol et (= Ki Business Daily Aboneliği'ne kayıtlı mı) + digest_mode (F3)
             sub = conn.execute(
-                "SELECT personalize FROM subscribers WHERE id = ?",
+                "SELECT personalize, digest_mode FROM subscribers WHERE id = ?",
                 (subscriber_id,)
             ).fetchone()
 
-            if sub and sub['personalize']:
-                is_ki_business_daily_member = True
-                # dont_want tercihlerini al
-                prefs = conn.execute(
-                    "SELECT topic_key FROM subscriber_preferences WHERE subscriber_id = ? AND interest_level = 'dont_want'",
-                    (subscriber_id,)
-                ).fetchall()
-                dont_want_topics = {p['topic_key'] for p in prefs}
+            if sub:
+                if sub['personalize']:
+                    is_ki_business_daily_member = True
+                    # dont_want tercihlerini al
+                    prefs = conn.execute(
+                        "SELECT topic_key FROM subscriber_preferences WHERE subscriber_id = ? AND interest_level = 'dont_want'",
+                        (subscriber_id,)
+                    ).fetchall()
+                    dont_want_topics = {p['topic_key'] for p in prefs}
+                # F3: Get digest_mode, default to 'full'
+                # sqlite3.Row .get() DESTEKLEMEZ — dict'e çevirmeden index'le eriş.
+                digest_mode = sub['digest_mode'] or 'full'
     except Exception as e:
         logger.warning(f"Error loading preferences for subscriber {subscriber_id}: {e}")
 
@@ -215,6 +220,14 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
                 "label": BOLGE_LABELS.get(bolge, bolge),
                 "articles": arts,
             })
+
+    # F3: Summary mode — her bölümden yalnız öne çıkan 2 haber
+    if digest_mode == 'ozet':
+        for section in sections_sorted:
+            arts = section.get("articles", []) or []
+            # sira yoksa (eski JSON) mevcut dizi sırası korunur
+            arts = sorted(arts, key=lambda a: (a.get("sira") is None, a.get("sira") or 0))
+            section["articles"] = arts[:2]
 
     # Create tracking token (multi-use token for tracking clicks and opens)
     track_token = None

@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hesabım — Ki Business Daily</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;0,8..60,900;1,8..60,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1a1a1a; --paper:#f7f3e9; --paper-2:#efe8d8; --rule:#1a1a1a;
+    --accent:#7a1f1f; --muted:#5a5347;
+    --font-serif:'Source Serif 4',Georgia,'Times New Roman',serif;
+    --font-sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:var(--font-serif); line-height:1.6;
+  }
+  .wrap{max-width:1040px;margin:0 auto;padding:0 18px}
+  header.masthead{border-bottom:5px double var(--rule); padding:16px 0 8px}
+  .masthead .top-rule{display:flex;justify-content:space-between;font-size:11px;
+    letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+    border-bottom:1px solid var(--rule);padding-bottom:5px;margin-bottom:8px}
+  .masthead .nameplate{display:flex;align-items:center;justify-content:center;gap:14px;margin:2px 0}
+  .masthead .nameplate .flourish{color:var(--accent);font-size:15px;letter-spacing:.3em}
+  .masthead .brand-mark{display:inline-flex;flex:0 0 auto}
+  .masthead .brand-mark img{display:block;height:46px;width:auto}
+  .masthead h1{text-align:center;font-size:60px;font-weight:900;letter-spacing:.01em;margin:0;line-height:1}
+  .masthead h1 a{color:var(--ink);text-decoration:none}
+  .masthead .tagline{text-align:center;font-style:italic;color:var(--muted);font-size:13px;margin:6px 0 10px}
+  main{padding:26px 0 10px}
+  a{color:var(--accent)}
+  .card{background:#fffef9;border:1px solid #d8cfba;padding:20px;margin:20px 0;border-radius:4px}
+  .form-group{margin:20px 0}
+  label{display:block;margin-bottom:8px;font-family:var(--font-sans);font-weight:500;text-transform:uppercase;font-size:13px}
+  input, select, textarea{width:100%;padding:10px;border:1px solid #d8cfba;border-radius:4px;font-family:var(--font-serif);font-size:14px}
+  button{padding:10px 20px;background:var(--ink);color:var(--paper);border:none;border-radius:4px;cursor:pointer;font-family:var(--font-sans);font-weight:500;text-transform:uppercase}
+  button:hover{background:var(--accent)}
+  .msg{padding:10px;margin:10px 0;border-radius:4px;font-size:13px}
+  .msg.success{background:#d4edda;color:#155724}
+  .msg.error{background:#f8d7da;color:#721c24}
+  .preferences{list-style:none;padding:0}
+  .preferences li{margin:10px 0;padding:10px;border:1px solid #d8cfba;border-radius:4px}
+  footer{border-top:1px solid #d8cfba;margin-top:40px;padding:20px 0;font-family:var(--font-sans);font-size:13px;color:var(--muted)}
+  footer a{color:var(--muted)}
+  #account-section, #preferences-section, #logout-section{display:none}
+  #login-section{display:block}
+  .field-group{margin:10px 0}
+  .field-group label{display:flex;gap:8px;align-items:flex-start}
+  .field-group input[type=checkbox]{margin-top:3px}
+  .preferences-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+  .preference-item{padding:10px;border:1px solid #d8cfba;border-radius:4px}
+  .preference-item input[type=radio]{margin-right:8px}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="wrap">
+    <div class="top-rule">
+      <span>Yapay Zekâ Bülteni</span>
+      <span>daily.kibusiness.co</span>
+    </div>
+    <div class="nameplate">
+      <a href="/" class="brand-mark"><img src="/static/logo-mark.png" alt="Ki Business Daily" width="40" height="46"></a>
+      <h1 lang="en"><a href="/">KI BUSINESS DAILY</a></h1>
+      <span class="flourish">❧ ❧ ❧</span>
+    </div>
+    <div class="tagline">Hesabım</div>
+  </div>
+</header>
+<main class="wrap">
+  <div id="login-section" class="card">
+    <h2>Hesabına Giriş Yap</h2>
+    <p>Tercihlerini yönetmek için e-posta adresinle giriş yap. Sana bir giriş linki göndereceğiz.</p>
+    <div id="login-msg" class="msg" style="display:none"></div>
+    <form id="login-form">
+      <div class="form-group">
+        <label for="login-email">E-Posta Adresi</label>
+        <input type="email" id="login-email" name="email" required>
+      </div>
+      <button type="submit">Giriş Linki Gönder</button>
+    </form>
+  </div>
+
+  <div id="account-section">
+    <div class="card">
+      <h2>Hesap Bilgileri</h2>
+      <p><strong>E-Posta:</strong> <span id="account-email"></span></p>
+      <p><strong>Abone Durumu:</strong> <span id="account-status"></span></p>
+      <div style="margin-top:20px">
+        <button type="button" id="btn-logout">Çıkış Yap</button>
+        <button type="button" id="btn-delete" style="margin-left:10px;background:#dc3545">Hesapı Sil</button>
+      </div>
+    </div>
+
+    <div id="preferences-section" class="card">
+      <h2>Tercihler</h2>
+
+      <h3>Bülten Formatı</h3>
+      <p>Her bölümden kaç haber almak istersiniz?</p>
+      <div class="field-group">
+        <label>
+          <input type="radio" name="digest-mode" value="full" checked> Tam Bülten (tüm haberler)
+        </label>
+        <p style="margin:0 0 0 24px;color:var(--muted);font-size:13px">Her bölümden tüm haberler</p>
+      </div>
+      <div class="field-group">
+        <label>
+          <input type="radio" name="digest-mode" value="ozet"> Öne Çıkan 2 Haber
+        </label>
+        <p style="margin:0 0 0 24px;color:var(--muted);font-size:13px">Her bölümden öne çıkan 2 haber</p>
+      </div>
+
+      <h3 style="margin-top:30px">Bölge Tercihleri</h3>
+      <p>Hangi bölgeler hakkında haber almak istiyorsunuz?</p>
+      <label>
+        <input type="checkbox" id="personalize-switch">
+        <strong>Kişiselleştir: sadece istediğim haberleri göster</strong>
+      </label>
+      <div id="preferences-list" style="margin-top:20px"></div>
+      <button type="button" id="btn-save-prefs" style="margin-top:20px">Kaydet</button>
+    </div>
+
+    <div class="card">
+      <h2>Veri Dışa Aktarma</h2>
+      <p>KVKK hakkı çerçevesinde tüm kişisel verilerinizi indirin.</p>
+      <button type="button" id="btn-export">Verileri İndir</button>
+    </div>
+  </div>
+</main>
+<footer>
+  <div class="wrap">
+    <p><a href="/">Ön Sayfa</a> · <a href="/arsiv.html">Arşiv</a> · <a href="/privacy">Gizlilik Politikası</a></p>
+    <p style="color:#999;font-size:12px">© 2026 Ki Business Daily</p>
+  </div>
+</footer>
+<script>
+(function(){
+  var loginSection = document.getElementById('login-section');
+  var accountSection = document.getElementById('account-section');
+  var loginForm = document.getElementById('login-form');
+  var loginMsg = document.getElementById('login-msg');
+  var personalizeSwitch = document.getElementById('personalize-switch');
+  var preferencesList = document.getElementById('preferences-list');
+  var btnSavePrefs = document.getElementById('btn-save-prefs');
+  var btnLogout = document.getElementById('btn-logout');
+  var btnDelete = document.getElementById('btn-delete');
+  var btnExport = document.getElementById('btn-export');
+
+  // Bolgelerin listesi
+  var BOLGE_LIST = [
+    "Türkiye", "Rusya", "Avrupa", "Orta Doğu", "Asya",
+    "Amerika", "Afrika", "Okyanusya", "Genel"
+  ];
+
+  function showMsg(msg, isError) {
+    loginMsg.textContent = msg;
+    loginMsg.className = 'msg ' + (isError ? 'error' : 'success');
+    loginMsg.style.display = 'block';
+  }
+
+  function checkSession() {
+    fetch('https://daily.kibusiness.co/app-api/me', {
+      method: 'GET',
+      credentials: 'include'
+    }).then(function(r){
+      if (r.status === 200) {
+        return r.json();
+      } else if (r.status === 401) {
+        return null;
+      } else {
+        throw new Error('API error');
+      }
+    }).then(function(data){
+      if (data) {
+        loginSection.style.display = 'none';
+        accountSection.style.display = 'block';
+        showAccount(data);
+      } else {
+        loginSection.style.display = 'block';
+        accountSection.style.display = 'none';
+      }
+    }).catch(function(e){
+      console.error('Session check error:', e);
+      loginSection.style.display = 'block';
+      accountSection.style.display = 'none';
+    });
+  }
+
+  function showAccount(data) {
+    document.getElementById('account-email').textContent = data.email;
+    document.getElementById('account-status').textContent = {
+      'active': 'Aktif',
+      'pending': 'Beklemede',
+      'unsubscribed': 'Çıkış Yaptı'
+    }[data.status] || data.status;
+
+    personalizeSwitch.checked = data.personalize;
+
+    // F3: Set digest_mode from data (default to 'full')
+    var digestMode = data.digest_mode || 'full';
+    var digestRadio = document.querySelector('input[name="digest-mode"][value="' + digestMode + '"]');
+    if (digestRadio) {
+      digestRadio.checked = true;
+    }
+
+    // Tercihler grid'ini oluştur
+    var html = '<div class="preferences-grid">';
+    BOLGE_LIST.forEach(function(bolge){
+      var pref = data.preferences.find(p => p.topic_key === bolge);
+      var level = pref ? pref.interest_level : 'want';
+      var source = pref ? pref.source : '';
+
+      html += '<div class="preference-item" data-bolge="' + bolge + '">';
+      html += '<label>';
+      html += '<input type="radio" name="' + bolge + '" value="want"' + (level === 'want' ? ' checked' : '') + '> İlgili';
+      html += '</label>';
+      html += '<label>';
+      html += '<input type="radio" name="' + bolge + '" value="dont_want"' + (level === 'dont_want' ? ' checked' : '') + '> İlgili değil';
+      html += '</label>';
+      if (source === 'explicit') {
+        html += '<p style="font-size:11px;color:var(--muted);margin:5px 0">Açıkça tanımladı</p>';
+      }
+      html += '</div>';
+    });
+    html += '</div>';
+    preferencesList.innerHTML = html;
+  }
+
+  loginForm.addEventListener('submit', function(e){
+    e.preventDefault();
+    var email = document.getElementById('login-email').value.trim();
+    if (!email) {
+      showMsg('E-posta adresini gir', true);
+      return;
+    }
+    showMsg('Gönderiliyor…', false);
+    fetch('https://daily.kibusiness.co/app-api/auth/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      credentials: 'include',
+      body: JSON.stringify({email: email})
+    }).then(function(r){
+      if (r.ok) {
+        showMsg('Giriş linki e-postana gönderildi. Lütfen kontrol et!', false);
+        loginForm.reset();
+      } else {
+        showMsg('Bir şeyler ters gitti', true);
+      }
+    }).catch(function(e){
+      console.error('Login error:', e);
+      showMsg('Bağlantı hatası', true);
+    });
+  });
+
+  btnSavePrefs.addEventListener('click', function(){
+    var preferences = [];
+    BOLGE_LIST.forEach(function(bolge){
+      var radio = document.querySelector('input[name="' + bolge + '"]:checked');
+      if (radio) {
+        preferences.push({
+          topic_type: 'bolge',
+          topic_key: bolge,
+          interest_level: radio.value
+        });
+      }
+    });
+
+    // F3: Get digest_mode from radio button
+    var digestModeRadio = document.querySelector('input[name="digest-mode"]:checked');
+    var digestMode = digestModeRadio ? digestModeRadio.value : 'full';
+
+    fetch('https://daily.kibusiness.co/app-api/me/preferences', {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      credentials: 'include',
+      body: JSON.stringify({
+        personalize: personalizeSwitch.checked,
+        digest_mode: digestMode,
+        preferences: preferences
+      })
+    }).then(function(r){
+      if (r.ok) {
+        showMsg('Tercihler kaydedildi', false);
+      } else {
+        showMsg('Kaydetme hatası', true);
+      }
+    }).catch(function(e){
+      console.error('Save error:', e);
+      showMsg('Bağlantı hatası', true);
+    });
+  });
+
+  btnLogout.addEventListener('click', function(){
+    if (confirm('Çıkış yapılsın mı?')) {
+      fetch('https://daily.kibusiness.co/app-api/auth/logout', {
+        method: 'GET',
+        credentials: 'include'
+      }).then(function(){
+        window.location.href = '/';
+      });
+    }
+  });
+
+  btnDelete.addEventListener('click', function(){
+    if (confirm('Hesabı silmek istediğine emin misin? Bu işlem geri alınamaz.')) {
+      fetch('https://daily.kibusiness.co/app-api/me', {
+        method: 'DELETE',
+        credentials: 'include'
+      }).then(function(r){
+        if (r.ok) {
+          alert('Hesabın silindi.');
+          window.location.href = '/';
+        }
+      });
+    }
+  });
+
+  btnExport.addEventListener('click', function(){
+    fetch('https://daily.kibusiness.co/app-api/me/export', {
+      method: 'GET',
+      credentials: 'include'
+    }).then(function(r){
+      return r.json();
+    }).then(function(data){
+      var blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'ki-daily-export-' + new Date().toISOString().split('T')[0] + '.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  });
+
+  checkSession();
+})();
+</script>
+</body>
+</html>

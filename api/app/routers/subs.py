@@ -1,5 +1,5 @@
 import logging
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, BackgroundTasks
 from pydantic import BaseModel, EmailStr
 from jinja2 import Template
 import os
@@ -118,7 +118,7 @@ async def subscribe(req: SubscribeRequest):
 
 
 @router.get("/confirm/{token}")
-async def confirm_subscription(token: str):
+async def confirm_subscription(token: str, background_tasks: BackgroundTasks):
     """
     Confirm subscription via token.
 
@@ -148,6 +148,40 @@ async def confirm_subscription(token: str):
             email = sub['email'] if sub else '?'
 
         logger.info(f"Subscriber {subscriber_id} ({email}) confirmed")
+
+        # Send welcome mail in background (F1)
+        settings = get_settings()
+        unsub_token = create_token(purpose='unsubscribe', subscriber_id=subscriber_id)
+
+        def send_welcome_mail():
+            unsub_url = f"{settings.SITE_BASE}/app-api/unsubscribe/{unsub_token}"
+            account_url = f"{settings.SITE_BASE}/hesap"
+
+            welcome_html = f"""
+            <h2>Hoş Geldiniz, Ki Business Daily'e!</h2>
+            <p>Aboneliğiniz başarıyla onaylandı. Artık her gün en son ve en önemli haberler doğrudan gelen kutunuza gelecek.</p>
+            <div style="background:#f0f6ff;border:1px solid #cfe0ff;border-radius:8px;padding:16px;margin:24px 0;">
+                <p style="margin:0 0 12px 0;">
+                    <strong>Daha fazla kontrol ister misin?</strong> Ki Business Daily Aboneliği'ne geçerek sadece ilgilendiğin bölgelerden haber al:
+                </p>
+                <p style="margin:0;">
+                    <a href="{account_url}" style="background:#0066cc;color:#fff;padding:10px 20px;border-radius:4px;text-decoration:none;display:inline-block;">Hesabımı Özelleştir</a>
+                </p>
+            </div>
+            <p>---</p>
+            <p><small><a href="{unsub_url}">Bu e-postayı almak istemiyorum</a></small></p>
+            """
+
+            if send_email(
+                recipient=email,
+                subject="Hoş Geldiniz — Ki Business Daily",
+                html_body=welcome_html
+            ):
+                logger.info(f"Welcome mail sent to {email} (subscriber {subscriber_id})")
+            else:
+                logger.warning(f"Failed to send welcome mail to {email}")
+
+        background_tasks.add_task(send_welcome_mail)
 
         # Return success page
         return {

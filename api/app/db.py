@@ -78,6 +78,10 @@ def init_db():
         # Dalga D: sessions.is_admin kolonu ekle (idempotent)
         _ensure_column(conn, 'sessions', 'is_admin', 'is_admin INTEGER NOT NULL DEFAULT 0')
 
+        # Dalga F: Üyelik hatırlatması ve özet mod kolonları (idempotent)
+        _ensure_column(conn, 'subscribers', 'reminder_sent_at', 'reminder_sent_at TEXT')
+        _ensure_column(conn, 'subscribers', 'digest_mode', "digest_mode TEXT DEFAULT 'full'")
+
         conn.commit()
         logger.info("Database schema initialized")
 

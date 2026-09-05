@@ -14,6 +14,10 @@ from ..db import db_session
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+# F4: Topic type whitelist (only 'bolge' and 'ilgi_alani')
+ALLOWED_TOPIC_TYPES = {'bolge', 'ilgi_alani'}
+ALLOWED_INTEREST_LEVELS = {'want', 'dont_want'}
+
 
 class PreferenceItem(BaseModel):
     topic_type: str = "bolge"
@@ -23,6 +27,7 @@ class PreferenceItem(BaseModel):
 
 class MePreferencesRequest(BaseModel):
     personalize: bool = True
+    digest_mode: Optional[str] = None  # F3: 'full' or 'ozet'
     preferences: Optional[List[PreferenceItem]] = None
 
 
@@ -63,7 +68,7 @@ async def get_me(kid_sess: Optional[str] = Cookie(None)):
         with db_session() as conn:
             # Subscriber bilgileri
             subscriber = conn.execute(
-                "SELECT id, email, status, created_at, personalize FROM subscribers WHERE id = ?",
+                "SELECT id, email, status, created_at, personalize, digest_mode FROM subscribers WHERE id = ?",
                 (subscriber_id,)
             ).fetchone()
 
@@ -80,7 +85,8 @@ async def get_me(kid_sess: Optional[str] = Cookie(None)):
                 "id": subscriber['id'],
                 "email": subscriber['email'],
                 "status": subscriber['status'],
-                "personalize": bool(subscriber.get('personalize', False)),
+                "personalize": bool(subscriber['personalize'] if subscriber['personalize'] else False),
+                "digest_mode": subscriber['digest_mode'] or 'full',  # F3: default to 'full'
                 "created_at": subscriber['created_at'],
                 "preferences": [
                     {
@@ -115,13 +121,36 @@ async def update_preferences(
     if not subscriber_id:
         raise HTTPException(status_code=401, detail="Oturum gerekli")
 
+    # F3: Validate digest_mode
+    if req.digest_mode and req.digest_mode not in {'full', 'ozet'}:
+        raise HTTPException(status_code=400, detail="Invalid digest_mode")
+
+    # F4: Validate preference fields
+    if req.preferences:
+        for pref in req.preferences:
+            if pref.topic_type not in ALLOWED_TOPIC_TYPES:
+                raise HTTPException(status_code=400, detail=f"Invalid topic_type: {pref.topic_type}")
+            if pref.interest_level not in ALLOWED_INTEREST_LEVELS:
+                raise HTTPException(status_code=400, detail=f"Invalid interest_level: {pref.interest_level}")
+
     try:
         with db_session() as conn:
-            # Personalize flag'i güncelle
-            conn.execute(
-                "UPDATE subscribers SET personalize = ?, updated_at = datetime('now') WHERE id = ?",
-                (1 if req.personalize else 0, subscriber_id)
-            )
+            # Build update fields
+            updates = {
+                'personalize': 1 if req.personalize else 0,
+                'updated_at': "datetime('now')"
+            }
+
+            # F3: Add digest_mode if provided
+            if req.digest_mode:
+                updates['digest_mode'] = req.digest_mode
+
+            # Create UPDATE statement
+            update_cols = [f"{k} = {v}" if v == "datetime('now')" else f"{k} = ?" for k, v in updates.items()]
+            update_vals = [v for k, v in updates.items() if v != "datetime('now')"]
+
+            update_stmt = f"UPDATE subscribers SET {', '.join(update_cols)} WHERE id = ?"
+            conn.execute(update_stmt, update_vals + [subscriber_id])
 
             # Tercihleri sil ve yeniden oluştur (explicit tercihler korunur)
             if req.preferences:
@@ -160,6 +189,8 @@ async def update_preferences(
 
         return {"ok": True}
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception(f"Error updating preferences: {e}")
         raise HTTPException(status_code=500, detail="Tercih güncelleme hatası")
