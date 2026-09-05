@@ -327,10 +327,22 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
                 "ozet": ozet,
                 "source_name": source_name,
                 "url": article_url,
+                "image_url": article.get("image_url") or "",
             })
         if tpl_articles:
             template_sections.append({"label": section_label, "articles": tpl_articles})
             total_article_count += len(tpl_articles)
+
+    # Lead story: bölge sıralamasında en öndeki ilk haber, ayrı bir "manşet" bloğu
+    # olarak öne çıkarılır (WSJ/Reuters/Axios "top story" deseni) — kendi bölümünden
+    # çıkarılır ki iki kez görünmesin.
+    lead_article = None
+    lead_section_label = None
+    if template_sections and template_sections[0]["articles"]:
+        lead_section_label = template_sections[0]["label"]
+        lead_article = template_sections[0]["articles"].pop(0)
+        if not template_sections[0]["articles"]:
+            template_sections.pop(0)
 
     logo_url = admin_settings.get('logo_url', '')
     header_text = admin_settings.get('header_text', 'Ki Business Daily')
@@ -344,7 +356,7 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
     else:
         greeting = f"İyi günler. Bugün {bolge_count} bölgeden {total_article_count} haber var."
 
-    preview_text = template_sections[0]["articles"][0]["headline"] if template_sections and template_sections[0]["articles"] else header_text
+    preview_text = lead_article["headline"] if lead_article else header_text
 
     env = Environment(
         loader=FileSystemLoader(str(Path(__file__).resolve().parent.parent.parent / "templates")),
@@ -358,6 +370,8 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
         edition_issue=edition_issue,
         greeting=greeting,
         preview_text=preview_text,
+        lead_article=lead_article,
+        lead_section_label=lead_section_label,
         sections=template_sections,
         membership_cta=not is_ki_business_daily_member,
         hesap_url=hesap_url,

@@ -4,64 +4,126 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light">
+<meta name="x-apple-disable-message-reformatting">
 <title>{{ header_text }}</title>
 <!--[if mso]>
 <style>table {border-collapse:collapse;} </style>
+<noscript>
+<xml>
+<o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings>
+</xml>
+</noscript>
 <![endif]-->
 </head>
-<body style="margin:0;padding:0;background:#efe8d8;font-family:Georgia,'Times New Roman',serif;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{ preview_text }}</div>
+<body style="margin:0;padding:0;background:#e9e2d0;font-family:Georgia,'Times New Roman',serif;-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">{{ preview_text }}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
 
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#efe8d8;">
-<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e9e2d0;">
+<tr><td align="center" style="padding:22px 10px;">
 
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#f7f3e9;">
+<table role="presentation" width="620" cellpadding="0" cellspacing="0" style="max-width:620px;width:100%;background:#fbf9f3;">
+
+  <!-- Utility bar -->
+  <tr><td style="padding:14px 30px 0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      <tr>
+        <td style="font-family:Arial,Helvetica,sans-serif;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#8a8272;">Ki Business Daily Newsletter</td>
+        <td align="right" style="font-family:Arial,Helvetica,sans-serif;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#8a8272;">{{ date_display }}</td>
+      </tr>
+    </table>
+  </td></tr>
 
   <!-- Masthead -->
-  <tr><td style="padding:28px 28px 14px;border-bottom:4px double #1a1a1a;">
+  <tr><td style="padding:10px 30px 16px;border-bottom:4px double #1a1a1a;">
     {% if logo_url %}
-    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 10px;">
-      <tr><td align="center"><img src="{{ logo_url }}" alt="{{ header_text }}" height="40" style="display:block;height:40px;width:auto;border:0;"></td></tr>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 8px;">
+      <tr><td align="center"><img src="{{ logo_url }}" alt="{{ header_text }}" height="36" style="display:block;height:36px;width:auto;border:0;"></td></tr>
     </table>
     {% endif %}
-    <p style="margin:0;text-align:center;font-family:Georgia,serif;font-size:34px;font-weight:900;color:#1a1a1a;letter-spacing:.01em;">{{ header_text|upper }}</p>
-    <p style="margin:6px 0 0;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#5a5347;">{{ date_display }} · Sayı {{ edition_issue }}</p>
+    <p style="margin:0;text-align:center;font-family:Georgia,serif;font-size:32px;font-weight:900;color:#1a1a1a;letter-spacing:.01em;">{{ header_text|upper }}</p>
+    <p style="margin:5px 0 0;text-align:center;font-family:Georgia,serif;font-style:italic;font-size:12.5px;color:#5a5347;">Sayı {{ edition_issue }} · Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi</p>
   </td></tr>
 
   <!-- Selamlama -->
-  <tr><td style="padding:20px 28px 4px;">
+  <tr><td style="padding:20px 30px 6px;">
     <p style="margin:0;font-family:Georgia,serif;font-size:16px;line-height:1.6;color:#332f28;">{{ greeting }}</p>
   </td></tr>
 
+  {% if lead_article %}
+  <!-- Manşet -->
+  <tr><td style="padding:18px 30px 0;">
+    <p style="margin:0 0 12px;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:.14em;text-transform:uppercase;color:#7a1f1f;">✷ Manşet · {{ lead_section_label }}</p>
+    {% if lead_article.image_url %}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;">
+      <tr><td>
+        <a href="{{ lead_article.url }}" style="display:block;">
+          <img src="{{ lead_article.image_url }}" width="560" alt="" style="display:block;width:100%;max-width:560px;height:auto;border:1px solid #d8cfba;">
+        </a>
+      </td></tr>
+    </table>
+    {% endif %}
+    <p style="margin:0 0 8px;font-family:Georgia,serif;font-size:24px;line-height:1.28;font-weight:700;">
+      <a href="{{ lead_article.url }}" style="color:#1a1a1a;text-decoration:none;">{{ lead_article.headline }}</a>
+    </p>
+    {% if lead_article.ozet %}
+    <p style="margin:0 0 10px;font-family:Georgia,serif;font-size:16px;line-height:1.6;color:#3d3830;">{{ lead_article.ozet }}</p>
+    {% endif %}
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 4px;">
+      <tr>
+        <td style="border:1px solid #1a1a1a;">
+          <a href="{{ lead_article.url }}" style="display:inline-block;padding:8px 16px;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:bold;letter-spacing:.04em;color:#1a1a1a;text-decoration:none;">DEVAMINI OKU →</a>
+        </td>
+      </tr>
+    </table>
+    {% if lead_article.source_name %}
+    <p style="margin:8px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#8a8272;font-style:italic;">{{ lead_article.source_name }}</p>
+    {% endif %}
+  </td></tr>
+  <tr><td style="padding:20px 30px 0;"><div style="border-top:1px solid #d8cfba;line-height:0;font-size:0;">&nbsp;</div></td></tr>
+  {% endif %}
+
   {% for section in sections %}
   <!-- Bölge: {{ section.label }} -->
-  <tr><td style="padding:22px 28px 0;">
-    <p style="margin:0 0 10px;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:bold;letter-spacing:.1em;text-transform:uppercase;color:#7a1f1f;border-bottom:2px solid #7a1f1f;display:inline-block;padding-bottom:3px;">{{ section.label }}</p>
+  <tr><td style="padding:22px 30px 0;">
+    <p style="margin:0 0 4px;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:bold;letter-spacing:.1em;text-transform:uppercase;color:#7a1f1f;border-bottom:2px solid #7a1f1f;display:inline-block;padding-bottom:3px;">{{ section.label }}</p>
   </td></tr>
   {% for article in section.articles %}
-  <tr><td style="padding:0 28px 14px;">
-    <p style="margin:0;font-family:Georgia,serif;font-size:16px;line-height:1.5;">
-      <a href="{{ article.url }}" style="color:#1a1a1a;font-weight:bold;text-decoration:none;border-bottom:1px dotted #7a1f1f;">{{ article.headline }}</a>
-    </p>
-    {% if article.ozet %}
-    <p style="margin:4px 0 0;font-family:Georgia,serif;font-size:14.5px;line-height:1.55;color:#5a5347;">{{ article.ozet }}</p>
-    {% endif %}
-    {% if article.source_name %}
-    <p style="margin:4px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:11.5px;color:#8a8272;font-style:italic;">{{ article.source_name }}</p>
-    {% endif %}
+  <tr><td style="padding:14px 30px 0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      <tr>
+        {% if article.image_url %}
+        <td width="84" valign="top" style="padding:2px 12px 0 0;">
+          <a href="{{ article.url }}"><img src="{{ article.image_url }}" width="76" height="76" alt="" style="display:block;width:76px;height:76px;object-fit:cover;border:1px solid #d8cfba;"></a>
+        </td>
+        {% endif %}
+        <td valign="top">
+          <p style="margin:0;font-family:Georgia,serif;font-size:16px;line-height:1.4;">
+            <a href="{{ article.url }}" style="color:#1a1a1a;font-weight:bold;text-decoration:none;border-bottom:1px dotted #7a1f1f;">{{ article.headline }}</a>
+          </p>
+          {% if article.ozet %}
+          <p style="margin:4px 0 0;font-family:Georgia,serif;font-size:14px;line-height:1.5;color:#5a5347;">{{ article.ozet }}</p>
+          {% endif %}
+          {% if article.source_name %}
+          <p style="margin:4px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#8a8272;font-style:italic;">{{ article.source_name }}</p>
+          {% endif %}
+        </td>
+      </tr>
+    </table>
   </td></tr>
+  <tr><td style="padding:12px 30px 0;"><div style="border-top:1px solid #ece5d4;line-height:0;font-size:0;">&nbsp;</div></td></tr>
   {% endfor %}
   {% endfor %}
 
   {% if membership_cta %}
-  <tr><td style="padding:22px 28px;">
+  <tr><td style="padding:24px 30px 4px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fdf3f0;border:1px solid #7a1f1f;">
-      <tr><td style="padding:16px 18px;">
-        <p style="margin:0 0 10px;font-family:Georgia,serif;font-size:14.5px;line-height:1.5;color:#332f28;">
-          <strong>Ki Business Daily Aboneliği'ne geç</strong> — sadece ilgilendiğin bölge ve konulardaki haberleri gör, daha temiz ve hedef odaklı bir deneyim yaşa. Şu an tamamen ücretsiz.
+      <tr><td style="padding:18px 20px;">
+        <p style="margin:0 0 4px;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase;color:#7a1f1f;">Ki Business Daily Aboneliği</p>
+        <p style="margin:0 0 12px;font-family:Georgia,serif;font-size:14.5px;line-height:1.5;color:#332f28;">
+          Sadece ilgilendiğin bölge ve konulardaki haberleri gör, daha temiz ve hedef odaklı bir deneyim yaşa. Şu an tamamen ücretsiz.
         </p>
         <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-          <td style="background:#7a1f1f;border-radius:3px;">
+          <td style="background:#7a1f1f;">
             <a href="{{ hesap_url }}" style="display:inline-block;padding:9px 18px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:bold;color:#fff;text-decoration:none;">Kayıt Ol / Özelleştir</a>
           </td>
         </tr></table>
@@ -70,10 +132,18 @@
   </td></tr>
   {% endif %}
 
+  <!-- Paylaş -->
+  <tr><td style="padding:24px 30px 0;text-align:center;">
+    <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:11.5px;color:#8a8272;">
+      Bu sayıyı beğendiysen <a href="{{ hesap_url }}" style="color:#7a1f1f;font-weight:bold;">bir arkadaşına ilet</a>.
+    </p>
+  </td></tr>
+
   <!-- Footer -->
-  <tr><td style="padding:22px 28px 28px;border-top:1px solid #d8cfba;">
-    <p style="margin:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:11.5px;line-height:1.6;color:#8a8272;">{{ footer_note }}</p>
-    <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:11.5px;">
+  <tr><td style="padding:18px 30px 28px;">
+    <div style="border-top:1px solid #d8cfba;margin:0 0 14px;line-height:0;font-size:0;">&nbsp;</div>
+    <p style="margin:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.6;color:#8a8272;">{{ footer_note }}</p>
+    <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:11px;">
       <a href="{{ unsubscribe_url }}" style="color:#7a1f1f;">Bültenden çık</a>
     </p>
   </td></tr>

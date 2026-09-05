@@ -783,56 +783,10 @@ async def preview_email(kid_sess: Optional[str] = Cookie(None)):
         response.raise_for_status()
         edition_data = response.json()
 
-        # Admin tarafı için, subscriber_id yerine None kullanarak personalize kapat
-        # Bunun yerine, boş bir DB query yapmamak için render_digest_html'yi değiştirmek gerek
-        # Daha basit: mevcut render_digest_html'yi kullan, admin account'u personalize=0'la
-        # Ama bunu yapmayacağız çünkü admin_settings'i okuyup layout'ı göstermek yeterli
-
-        # Kısa bir test HTML oluştur
-        admin_settings = get_admin_settings()
-
-        # Subject test
-        subject_template = admin_settings.get('subject_template', '')
-        try:
-            # Safe format: sadece issue ve date_display'i support et
-            subject = subject_template.format_map({
-                'issue': issue,
-                'date_display': edition_data.get('date_display', ''),
-            })
-        except (KeyError, ValueError):
-            subject = subject_template  # Hatalı template, tel olarak göster
-
-        html = f"""
-        <html>
-        <head>
-            <meta charset="UTF-8">
-            <title>E-posta Önizlemesi</title>
-            <style>
-                body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 20px; background: #f5f5f5; }}
-                .preview {{ max-width: 600px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }}
-                .meta {{ background: #f9f9f9; padding: 10px; border-radius: 4px; margin-bottom: 20px; font-size: 12px; }}
-                .meta-field {{ margin: 5px 0; }}
-                .meta-label {{ font-weight: bold; color: #666; }}
-                .content {{ border-top: 1px solid #ddd; padding-top: 20px; }}
-                img {{ max-width: 100%; }}
-            </style>
-        </head>
-        <body>
-            <div class="preview">
-                <div class="meta">
-                    <div class="meta-field"><span class="meta-label">Sayı:</span> {issue}</div>
-                    <div class="meta-field"><span class="meta-label">Konusu:</span> {subject}</div>
-                </div>
-                <div class="content">
-                    <p><em>Gerçek içerik (personalize yapılmadan) aşağıda görüntülenecektir:</em></p>
-                    <!-- Basit preview, tam digest değil -->
-                    <p>Admin tarafı e-posta ayarı başarıyla yüklendi. Gerçek gönderim sırasında bu ayarlar uygulanacaktır.</p>
-                </div>
-            </div>
-        </body>
-        </html>
-        """
-
+        # GERÇEK digest şablonunu, GERÇEK içerikle render et (send_log'a yazmadan,
+        # mail göndermeden). subscriber_id=None → personalize/digest_mode kapalı,
+        # tam ("full") içerik gösterilir — admin ne gittiğini tam görsün.
+        html = render_digest_html(edition_data, subscriber_id=None, edition_issue=issue)
         return HTMLResponse(content=html)
 
     except Exception as e:
