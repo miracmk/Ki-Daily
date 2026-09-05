@@ -31,6 +31,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def no_cache_middleware(request, call_next):
+    """
+    Bu API'nin TÜM yanıtları dinamik/oturum-bağımlıdır — hiçbiri CDN/tarayıcı
+    tarafından önbelleklenmemeli. Cloudflare, Cookie header'ını görmezden gelip
+    GET yanıtlarını URL bazlı önbelleğe alıyordu (CSV export'ta ve
+    /me/reading-stats'ta bulundu — farklı oturumlar aynı eski/boş yanıtı
+    görüyordu). Cloudflare zone ayarına bağımlı olmayan, garantili bir çözüm:
+    her yanıta no-store header'ı ekle.
+    """
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store, private"
+    return response
+
 # Initialize database on startup
 @app.on_event("startup")
 async def startup():

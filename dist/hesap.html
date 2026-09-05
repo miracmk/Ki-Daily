@@ -86,6 +86,17 @@
       </div>
       <button type="submit">Giriş Linki Gönder</button>
     </form>
+    <p style="margin-top:16px;font-size:13px">
+      <a href="#" id="admin-login-toggle">Yönetici misin?</a>
+    </p>
+    <form id="admin-login-form" style="display:none;margin-top:12px">
+      <div id="admin-login-msg" class="msg" style="display:none"></div>
+      <div class="form-group">
+        <label for="admin-password">Yönetici Şifresi</label>
+        <input type="password" id="admin-password" name="password" required autocomplete="current-password">
+      </div>
+      <button type="submit">Yönetici Girişi</button>
+    </form>
   </div>
 
   <div id="account-section">
@@ -127,6 +138,12 @@
         <!-- Platformlar JS tarafından doldurulacak -->
       </div>
       <div id="referral-msg" class="msg" style="display:none;margin-top:10px"></div>
+    </div>
+
+    <div id="reading-stats-section" class="card" style="display:none">
+      <h2>Okuma Alışkanlıkların</h2>
+      <p>En çok hangi bölgelerden haber okuduğunu gösterir (e-postadaki linklere tıklamalarına göre).</p>
+      <div id="reading-stats-list" style="margin-top:16px"></div>
     </div>
 
     <div id="preferences-section" class="card">
@@ -184,6 +201,11 @@
   var btnExport = document.getElementById('btn-export');
   var referralPlatforms = document.getElementById('referral-platforms');
   var referralMsg = document.getElementById('referral-msg');
+  var adminLoginToggle = document.getElementById('admin-login-toggle');
+  var adminLoginForm = document.getElementById('admin-login-form');
+  var adminLoginMsg = document.getElementById('admin-login-msg');
+  var readingStatsSection = document.getElementById('reading-stats-section');
+  var readingStatsList = document.getElementById('reading-stats-list');
 
   // Bolgelerin listesi
   var BOLGE_LIST = [
@@ -244,6 +266,30 @@
     if (pl) pl.value = data.last_name || '';
     if (pp) pp.value = data.phone || '';
     if (pa) pa.value = data.address || '';
+
+    // Okuma alışkanlıkları — en çok okunan bölgeler
+    fetch('https://daily.kibusiness.co/app-api/me/reading-stats', {credentials: 'include'})
+      .then(function(r){ return r.ok ? r.json() : {top_topics: []}; })
+      .then(function(stats){
+        var topics = stats.top_topics || [];
+        if (topics.length === 0) {
+          readingStatsSection.style.display = 'none';
+          return;
+        }
+        readingStatsSection.style.display = 'block';
+        var maxScore = topics[0].score || 1;
+        var html = '';
+        topics.forEach(function(t){
+          var pct = Math.round((t.score / maxScore) * 100);
+          html += '<div style="margin-bottom:10px">' +
+            '<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:3px">' +
+            '<span>' + t.topic_key + '</span><span style="color:var(--muted)">' + t.event_count + ' okuma</span></div>' +
+            '<div style="background:#ece5d4;height:8px;border-radius:4px;overflow:hidden">' +
+            '<div style="background:#7a1f1f;height:100%;width:' + pct + '%"></div></div></div>';
+        });
+        readingStatsList.innerHTML = html;
+      })
+      .catch(function(){ readingStatsSection.style.display = 'none'; });
 
     // F3: Set digest_mode from data (default to 'full')
     var digestMode = data.digest_mode || 'full';
@@ -353,6 +399,38 @@
 
     modal.addEventListener('click', function(e){
       if (e.target === modal) modal.style.display = 'none';
+    });
+  }
+
+  if (adminLoginToggle) {
+    adminLoginToggle.addEventListener('click', function(e){
+      e.preventDefault();
+      adminLoginForm.style.display = adminLoginForm.style.display === 'none' ? 'block' : 'none';
+    });
+  }
+
+  if (adminLoginForm) {
+    adminLoginForm.addEventListener('submit', function(e){
+      e.preventDefault();
+      var password = document.getElementById('admin-password').value;
+      adminLoginMsg.style.display = 'block';
+      adminLoginMsg.textContent = 'Giriş yapılıyor…';
+      fetch('https://daily.kibusiness.co/app-api/auth/admin-login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({password: password})
+      }).then(function(r){
+        if (r.ok) {
+          window.location.href = 'https://daily.kibusiness.co/app-api/admin/dashboard';
+        } else {
+          adminLoginMsg.textContent = 'Şifre hatalı.';
+          adminLoginMsg.style.color = '#dc3545';
+        }
+      }).catch(function(){
+        adminLoginMsg.textContent = 'Bağlantı hatası.';
+        adminLoginMsg.style.color = '#dc3545';
+      });
     });
   }
 

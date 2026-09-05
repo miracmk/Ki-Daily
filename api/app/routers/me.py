@@ -263,6 +263,45 @@ async def update_preferences(
         raise HTTPException(status_code=500, detail="Tercih güncelleme hatası")
 
 
+@router.get("/me/reading-stats")
+async def get_reading_stats(kid_sess: Optional[str] = Cookie(None)):
+    """
+    Kendi okuma alışkanlıkların — hangi bölgelerden en çok haber okudun.
+    Aynı ağırlıklandırma review.py'deki aylık öneri algoritmasıyla tutarlı:
+    email_click=3, web_view=2, email_open=0.
+    Oturum gerekli.
+    """
+    subscriber_id = get_session_subscriber_id(kid_sess)
+    if not subscriber_id:
+        raise HTTPException(status_code=401, detail="Oturum gerekli")
+
+    try:
+        with db_session() as conn:
+            rows = conn.execute("""
+                SELECT topic_key,
+                       SUM(CASE WHEN event_type = 'email_click' THEN 3
+                                WHEN event_type = 'web_view' THEN 2
+                                ELSE 0 END) as score,
+                       COUNT(*) as event_count
+                  FROM reading_events
+                 WHERE subscriber_id = ? AND topic_key IS NOT NULL
+                 GROUP BY topic_key
+                HAVING score > 0
+                 ORDER BY score DESC
+                 LIMIT 5
+            """, (subscriber_id,)).fetchall()
+
+        return {
+            "top_topics": [
+                {"topic_key": r["topic_key"], "score": r["score"], "event_count": r["event_count"]}
+                for r in rows
+            ]
+        }
+    except Exception as e:
+        logger.exception(f"Error fetching reading stats: {e}")
+        return {"top_topics": []}
+
+
 @router.get("/me/export")
 async def export_user_data(kid_sess: Optional[str] = Cookie(None)):
     """
