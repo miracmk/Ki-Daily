@@ -127,6 +127,26 @@ CREATE TABLE IF NOT EXISTS engagement_events (
   user_agent     TEXT
 );
 
+-- Referral / Paylaşım Sistemi (Dalga G)
+CREATE TABLE IF NOT EXISTS referral_links (
+  id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+  referrer_subscriber_id INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+  platform               TEXT NOT NULL CHECK (platform IN ('x','instagram','facebook','linkedin','bluesky','embed','rss','api')),
+  token_nonce            TEXT NOT NULL UNIQUE,
+  label                  TEXT,
+  created_at             TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS referral_clicks (
+  id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+  referral_link_id        INTEGER NOT NULL REFERENCES referral_links(id) ON DELETE CASCADE,
+  clicked_at              TEXT NOT NULL DEFAULT (datetime('now')),
+  ip_hash                 TEXT,
+  user_agent              TEXT,
+  referer_header          TEXT,
+  converted_subscriber_id INTEGER REFERENCES subscribers(id) ON DELETE SET NULL
+);
+
 -- Indices
 CREATE INDEX IF NOT EXISTS idx_subscribers_email ON subscribers(email);
 CREATE INDEX IF NOT EXISTS idx_subscribers_status ON subscribers(status);
@@ -140,3 +160,5 @@ CREATE INDEX IF NOT EXISTS idx_send_log_job ON send_log(job_id);
 CREATE INDEX IF NOT EXISTS idx_send_log_sub ON send_log(subscriber_id);
 CREATE INDEX IF NOT EXISTS idx_engagement_sub_time ON engagement_events(subscriber_id, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_engagement_topic ON engagement_events(topic_key, metric);
+CREATE INDEX IF NOT EXISTS idx_referral_links_referrer ON referral_links(referrer_subscriber_id);
+CREATE INDEX IF NOT EXISTS idx_referral_clicks_link ON referral_clicks(referral_link_id);

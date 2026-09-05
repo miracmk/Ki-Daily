@@ -15,6 +15,7 @@ router = APIRouter()
 
 class SubscribeRequest(BaseModel):
     email: str
+    ref: str = None  # Referral nonce (Dalga G)
 
 
 @router.post("/subscribe")
@@ -64,10 +65,16 @@ async def subscribe(req: SubscribeRequest):
         # Step 2: Generate tokens (separate from DB session to avoid lock)
         if subscriber_id:
             try:
+                # Extra dict for referral tracking (Dalga G)
+                extra = {}
+                if req.ref:
+                    extra['ref'] = req.ref
+
                 token = create_token(
                     purpose='confirm',
                     subscriber_id=subscriber_id,
-                    ttl_seconds=settings.TOKEN_TTL_CONFIRM
+                    ttl_seconds=settings.TOKEN_TTL_CONFIRM,
+                    extra=extra if extra else None
                 )
 
                 unsub_token = create_token(
@@ -138,6 +145,25 @@ async def confirm_subscription(token: str, background_tasks: BackgroundTasks):
                 "UPDATE subscribers SET status = ?, confirmed_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
                 ('active', subscriber_id)
             )
+
+            # Referral conversion tracking (Dalga G)
+            ref_nonce = result.get('ref')
+            if ref_nonce:
+                try:
+                    conn.execute("""
+                        UPDATE referral_clicks
+                           SET converted_subscriber_id = ?
+                         WHERE id = (
+                           SELECT rc.id FROM referral_clicks rc
+                             JOIN referral_links rl ON rl.id = rc.referral_link_id
+                            WHERE rl.token_nonce = ?
+                              AND rc.converted_subscriber_id IS NULL
+                            ORDER BY rc.clicked_at DESC
+                            LIMIT 1
+                         )
+                    """, (subscriber_id, ref_nonce))
+                except Exception as e:
+                    logger.warning(f"Failed to link referral conversion: {e}")
 
             # Load subscriber for response
             sub = conn.execute(

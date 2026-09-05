@@ -21,6 +21,9 @@ def get_db_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(settings.DB_PATH, timeout=30.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
 
+    # Enable foreign keys (required for CASCADE/SET NULL — Dalga G)
+    conn.execute('PRAGMA foreign_keys=ON')
+
     # Isolation level handling for better concurrency
     conn.isolation_level = 'DEFERRED'
 

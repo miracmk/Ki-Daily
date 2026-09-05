@@ -336,10 +336,14 @@
     }
     var email = form.email.value.trim();
     msg.textContent = 'Gönderiliyor…';
+    // Referral tracking (Dalga G)
+    var ref = new URLSearchParams(location.search).get('ref');
+    var body = {email: email};
+    if (ref) body.ref = ref;
     fetch('https://daily.kibusiness.co/app-api/subscribe', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({email: email})
+      body: JSON.stringify(body)
     }).then(function(r){
       if(r.ok){
         msg.textContent = 'Teşekkürler! Abone oldun. E-postana gelen onay linkine tıkla.';

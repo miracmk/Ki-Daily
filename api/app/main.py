@@ -5,7 +5,7 @@ import uvicorn
 
 from .config import get_settings
 from .db import init_db
-from .routers import health, subs, send, track, auth, me, review, admin_dashboard, admin
+from .routers import health, subs, send, track, auth, me, review, admin_dashboard, admin, referral
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -53,6 +53,7 @@ app.include_router(me.router)
 app.include_router(review.router)
 app.include_router(admin_dashboard.router)
 app.include_router(admin.router)
+app.include_router(referral.router)
 
 # Root endpoint
 @app.get("/")

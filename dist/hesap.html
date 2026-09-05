@@ -99,6 +99,15 @@
       </div>
     </div>
 
+    <div class="card">
+      <h2>Bülteni Paylaş</h2>
+      <p>Ki Business Daily'i arkadaşlarınla paylaşın. Onlar abone olduktan sonra siz her iki tarafın da tercihlerini göreceksiniz.</p>
+      <div id="referral-platforms" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:20px 0">
+        <!-- Platformlar JS tarafından doldurulacak -->
+      </div>
+      <div id="referral-msg" class="msg" style="display:none;margin-top:10px"></div>
+    </div>
+
     <div id="preferences-section" class="card">
       <h2>Tercihler</h2>
 
@@ -152,6 +161,8 @@
   var btnLogout = document.getElementById('btn-logout');
   var btnDelete = document.getElementById('btn-delete');
   var btnExport = document.getElementById('btn-export');
+  var referralPlatforms = document.getElementById('referral-platforms');
+  var referralMsg = document.getElementById('referral-msg');
 
   // Bolgelerin listesi
   var BOLGE_LIST = [
@@ -231,6 +242,87 @@
     });
     html += '</div>';
     preferencesList.innerHTML = html;
+
+    // Platform butonlarını oluştur (Dalga G)
+    renderReferralPlatforms();
+  }
+
+  function renderReferralPlatforms() {
+    var platforms = [
+      {id: 'x', label: 'X / Twitter'},
+      {id: 'instagram', label: 'Instagram'},
+      {id: 'facebook', label: 'Facebook'},
+      {id: 'linkedin', label: 'LinkedIn'},
+      {id: 'bluesky', label: 'Bluesky'},
+      {id: 'embed', label: 'Embed'},
+      {id: 'rss', label: 'RSS'},
+      {id: 'api', label: 'API'}
+    ];
+
+    var html = '';
+    platforms.forEach(function(p){
+      html += '<button type="button" data-platform="' + p.id + '" style="padding:8px 12px;font-size:12px">' + p.label + '</button>';
+    });
+    referralPlatforms.innerHTML = html;
+
+    // Button event listeners
+    referralPlatforms.querySelectorAll('button').forEach(function(btn){
+      btn.addEventListener('click', function(e){
+        e.preventDefault();
+        createReferralLink(btn.dataset.platform);
+      });
+    });
+  }
+
+  function createReferralLink(platform) {
+    referralMsg.style.display = 'none';
+    fetch('https://daily.kibusiness.co/app-api/referral/create', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      credentials: 'include',
+      body: JSON.stringify({platform: platform})
+    }).then(function(r){
+      return r.json();
+    }).then(function(data){
+      if (data.share_url) {
+        showReferralModal(platform, data.share_url);
+      }
+    }).catch(function(e){
+      referralMsg.textContent = 'Hata: ' + e.message;
+      referralMsg.className = 'msg error';
+      referralMsg.style.display = 'block';
+    });
+  }
+
+  function showReferralModal(platform, shareUrl) {
+    var shareText = 'Ki Business Daily — Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi üzerine günlük yapay zekâ bülteni. Seni abone yapmak istiyorum!';
+    var embedCode = '<iframe src="https://daily.kibusiness.co/embed.html?ref=' + shareUrl.split('/r/')[1] + '" width="400" height="600" frameborder="0"></iframe>';
+
+    var modal = document.createElement('div');
+    modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:1000';
+
+    var content = document.createElement('div');
+    content.style.cssText = 'background:var(--paper);padding:20px;border-radius:4px;max-width:500px;max-height:80vh;overflow:auto';
+    content.innerHTML = '<h3>Paylaş: ' + platform + '</h3>';
+
+    if (platform === 'embed') {
+      content.innerHTML += '<p><strong>İframe Gömme Kodu:</strong></p><textarea style="width:100%;height:100px">' + embedCode + '</textarea>';
+    } else if (platform === 'api') {
+      content.innerHTML += '<p>Partner API entegrasyonu için bizimle iletişime geçin.</p><p><a href="mailto:kibusiness@example.com">kibusiness@example.com</a></p>';
+    } else if (platform === 'rss') {
+      content.innerHTML += '<p><strong>Paylaşım Linki:</strong></p><input type="text" value="' + shareUrl + '" readonly style="width:100%"><button onclick="this.previousElementSibling.select();document.execCommand(\'copy\')">Kopyala</button>';
+    } else {
+      content.innerHTML += '<p><strong>Paylaşım Metni:</strong></p><textarea style="width:100%;height:60px">' + shareText + '</textarea>';
+      content.innerHTML += '<p style="margin-top:10px"><strong>Paylaşım Linki:</strong></p><input type="text" value="' + shareUrl + '" readonly style="width:100%;margin-bottom:10px"><button style="display:block;width:100%" onclick="this.previousElementSibling.select();document.execCommand(\'copy\')">Linki Kopyala</button>';
+    }
+
+    content.innerHTML += '<button style="display:block;width:100%;margin-top:10px" onclick="this.closest(\'div\').parentElement.style.display=\'none\'">Kapat</button>';
+    modal.appendChild(content);
+    document.body.appendChild(modal);
+
+    modal.addEventListener('click', function(e){
+      if (e.target === modal) modal.style.display = 'none';
+    });
   }
 
   loginForm.addEventListener('submit', function(e){

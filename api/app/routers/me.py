@@ -237,12 +237,28 @@ async def export_user_data(kid_sess: Optional[str] = Cookie(None)):
                 (subscriber_id,)
             ).fetchall()
 
+            # Referral verisi — agregatif (Dalga G)
+            referral_links = conn.execute("""
+                SELECT rl.id,
+                       rl.platform,
+                       rl.label,
+                       rl.created_at,
+                       COUNT(rc.id) AS click_count,
+                       COUNT(rc.converted_subscriber_id) AS conversion_count
+                  FROM referral_links rl
+                  LEFT JOIN referral_clicks rc ON rc.referral_link_id = rl.id
+                 WHERE rl.referrer_subscriber_id = ?
+                 GROUP BY rl.id
+                 ORDER BY rl.created_at
+            """, (subscriber_id,)).fetchall()
+
             return {
                 "subscriber": dict(subscriber) if subscriber else None,
                 "preferences": [dict(p) for p in preferences],
                 "reading_events": [dict(e) for e in reading_events],
                 "send_log": [dict(l) for l in send_log],
                 "reviews": [dict(r) for r in reviews],
+                "referral_links": [dict(r) for r in referral_links],
                 "export_at": datetime.utcnow().isoformat()
             }
 

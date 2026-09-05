@@ -266,6 +266,20 @@ def _render_into(state: dict, out_dir: Path):
     write_sitemap(editions_sorted, out_dir)
     write_robots_txt(out_dir)
 
+    # Dalga G — Embed sayfası (referral paylaşımı için)
+    if editions_sorted:
+        embed_tpl = env.get_template("embed.html")
+        latest = editions_sorted[-1]
+        # Seçili makaleleri al (ilk 2-3)
+        sections = []
+        for section in latest.get("sections", []):
+            sections.append({
+                "bolge": section.get("label", section.get("bolge", "")),
+                "articles": section.get("articles", [])[:3]  # İlk 3 makaleler
+            })
+        embed_html = embed_tpl.render(edition=latest, sections=sections, ref="")
+        (out_dir / "embed.html").write_text(embed_html, encoding="utf-8")
+
 
 def _verify_render(state: dict, out_dir: Path) -> list[str]:
     """Render bütünlüğünü kontrol et. Eksik dosyaları liste olarak döner."""
