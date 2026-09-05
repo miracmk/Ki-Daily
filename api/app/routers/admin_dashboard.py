@@ -522,6 +522,21 @@ async def admin_dashboard(kid_sess: Optional[str] = Cookie(None)):
                 </div>
             </div>
 
+            <div class="card wide-card" style="margin-top:0;">
+                <h3>Araçlar</h3>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;">
+                    <a href="/app-api/admin/email-settings" style="padding:8px 14px;background:#0066cc;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">E-posta Ayarları</a>
+                    <a href="/app-api/admin/export/subscribers.csv" style="padding:8px 14px;background:#0066cc;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">CSV İndir</a>
+                    <a href="/app-api/admin/export/subscribers.xlsx" style="padding:8px 14px;background:#0066cc;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">Excel İndir</a>
+                    <form method="POST" action="/app-api/admin/integrations/notion/export" style="margin:0;display:inline;">
+                        <button type="submit" style="padding:8px 14px;background:#0066cc;color:#fff;border:none;border-radius:4px;font-size:13px;cursor:pointer;">Notion'a Aktar</button>
+                    </form>
+                    <form method="POST" action="/app-api/admin/integrations/gsheets/export" style="margin:0;display:inline;">
+                        <button type="submit" style="padding:8px 14px;background:#0066cc;color:#fff;border:none;border-radius:4px;font-size:13px;cursor:pointer;">Google Sheets'e Aktar</button>
+                    </form>
+                </div>
+            </div>
+
             <div class="logout">
                 <a href="/app-api/auth/logout">Çıkış Yap</a>
             </div>
