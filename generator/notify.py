@@ -9,6 +9,36 @@ from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 
+CREDENTIALS_PATH = "/opt/credentials/kidaily-api.env"
+
+
+def _load_env_fallback(key: str, default: str = "") -> str:
+    """
+    Ortam değişkeni zaten set edilmişse onu kullan; değilse
+    /opt/credentials/kidaily-api.env dosyasından oku.
+
+    KRİTİK: Bu script host cron'u tarafından düz bir process olarak
+    çalıştırılıyor (docker container İÇİNDE DEĞİL) — docker-compose'un
+    env_file mekanizması sadece kidaily-api container'ına bu değerleri
+    veriyor, host'un cron ortamına HİÇ yüklenmiyor. Bu yüzden os.environ
+    her zaman boş dönüyordu ve bildirim sessizce atlanıyordu (bulundu:
+    2026-09-05, "günlük gönderim zinciri cron'da hiç tetiklenmiyor" hatası).
+    """
+    value = os.environ.get(key, "")
+    if value:
+        return value
+    try:
+        with open(CREDENTIALS_PATH, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    if k == key:
+                        return v
+    except Exception:
+        pass
+    return default
+
 
 def notify_edition_published(edition: Dict) -> bool:
     """
@@ -37,13 +67,13 @@ def notify_edition_published(edition: Dict) -> bool:
             logger.error(f"notify_edition_published: missing issue or date in edition: {edition}")
             return False
 
-        # KIDAILY_INTERNAL_TOKEN ortam değişkeninden al
-        internal_token = os.environ.get("KIDAILY_INTERNAL_TOKEN", "")
+        # KIDAILY_INTERNAL_TOKEN — önce env, yoksa credential dosyasından (host cron fallback)
+        internal_token = _load_env_fallback("KIDAILY_INTERNAL_TOKEN")
         if not internal_token:
-            logger.warning("notify_edition_published: KIDAILY_INTERNAL_TOKEN not set, skipping notification")
+            logger.warning("notify_edition_published: KIDAILY_INTERNAL_TOKEN not set (env veya dosyada), skipping notification")
             return False
 
-        site_base = os.environ.get("KIDAILY_SITE_BASE", "https://daily.kibusiness.co")
+        site_base = _load_env_fallback("KIDAILY_SITE_BASE", "https://daily.kibusiness.co")
         api_url = f"{site_base}/app-api/internal/edition-published"
 
         payload = {
