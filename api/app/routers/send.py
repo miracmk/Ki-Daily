@@ -249,101 +249,68 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
     except Exception as e:
         logger.exception(f"Error creating unsubscribe token: {e}")
 
-    # Build HTML manually (simple version, no template file)
-    html_parts = []
-    html_parts.append("""
-    <html>
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Ki Business Daily</title>
-        <style>
-            body {
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                line-height: 1.6;
-                color: #333;
-                max-width: 600px;
-                margin: 0 auto;
-                padding: 20px;
-            }
-            h1 { color: #0066cc; border-bottom: 3px solid #0066cc; padding-bottom: 10px; }
-            h2 { color: #0066cc; font-size: 18px; margin-top: 25px; border-left: 4px solid #0066cc; padding-left: 10px; }
-            h3 { color: #222; font-size: 16px; margin-bottom: 8px; }
-            p { color: #555; }
-            a { color: #0066cc; text-decoration: none; }
-            .source { font-size: 12px; color: #999; }
-            hr { border: 0; border-top: 1px solid #ddd; margin: 30px 0; }
-        </style>
-    </head>
-    <body>
-    """)
-
-    # Logo (if configured)
-    logo_url = admin_settings.get('logo_url', '')
-    if logo_url:
-        html_parts.append(f'<img src="{logo_url}" alt="Logo" style="max-width: 200px; margin-bottom: 20px;"><br>')
-
-    # Header text
-    header_text = admin_settings.get('header_text', 'Ki Business Daily')
-    html_parts.append(f"<h1>{header_text}</h1>")
-
-    html_parts.append(f"<h2>{edition_data.get('date_display', '')}</h2>")
-    html_parts.append(f"<p>Sayı {edition_issue}</p>")
-
+    # Şablon için section/article verisini hazırla (tracking linki dahil)
+    template_sections = []
+    total_article_count = 0
     for section in sections_sorted:
         section_label = section.get("label", section.get("key", ""))
-        html_parts.append(f"<h2>{section_label}</h2>")
-
-        articles = section.get("articles", [])
-        for article in articles:
+        tpl_articles = []
+        for article in section.get("articles", []):
             headline = article.get("headline", "")
-            summary = article.get("summary", "") or article.get("ozet", "")
-            source = article.get("source", "") or article.get("source_name", "")
+            ozet = article.get("summary", "") or article.get("ozet", "")
+            source_name = article.get("source", "") or article.get("source_name", "")
             slug = article.get("slug", "")
             bolge = article.get("bolge") or section.get("key", "")
 
-            html_parts.append(f"<h3>{headline}</h3>")
-            if summary:
-                html_parts.append(f"<p>{summary}</p>")
-
-            # Article link with tracking token
             if slug and track_token:
                 article_url = f"{settings.SITE_BASE}/app-api/t?tk={track_token}&issue={edition_issue}&slug={slug}&topic={bolge}"
-                html_parts.append(f"<p><a href=\"{article_url}\">Devamını Oku</a></p>")
             elif slug:
                 article_url = f"{settings.SITE_BASE}/articles/{slug}.html"
-                html_parts.append(f"<p><a href=\"{article_url}\">Devamını Oku</a></p>")
+            else:
+                article_url = settings.SITE_BASE
 
-            if source:
-                html_parts.append(f"<p class=\"source\">Kaynak: {source}</p>")
+            tpl_articles.append({
+                "headline": headline,
+                "ozet": ozet,
+                "source_name": source_name,
+                "url": article_url,
+            })
+        if tpl_articles:
+            template_sections.append({"label": section_label, "articles": tpl_articles})
+            total_article_count += len(tpl_articles)
 
-    # Ki Business Daily Aboneliği CTA — sadece henüz kişiselleştirmeyi açmamış
-    # (personalize=0) Newsletter abonelerine gösterilir; zaten üye olanlara gösterilmez.
-    membership_cta = ""
-    if not is_ki_business_daily_member:
-        hesap_url = f"{settings.SITE_BASE}/hesap"
-        membership_cta = f"""
-    <div style="background:#f0f6ff;border:1px solid #cfe0ff;border-radius:8px;padding:16px;margin:24px 0;">
-        <p style="margin:0 0 8px 0;color:#222;"><strong>Ki Business Daily Aboneliği'ne geç</strong> — sadece ilgilendiğin bölge ve konulardaki haberleri gör, daha temiz ve hedef odaklı bir deneyim yaşa. Şu an tamamen ücretsiz.</p>
-        <p style="margin:0;"><a href="{hesap_url}" style="background:#0066cc;color:#fff;padding:8px 16px;border-radius:4px;text-decoration:none;display:inline-block;">Kayıt Ol / Özelleştir</a></p>
-    </div>
-    """
-
-    # Footer note (admin ayarlarından)
+    logo_url = admin_settings.get('logo_url', '')
+    header_text = admin_settings.get('header_text', 'Ki Business Daily')
     footer_note = admin_settings.get('footer_note', 'Bu bülteni Ki Business Daily Newsletter aboneliğiniz nedeniyle alıyorsunuz.')
     unsubscribe_url = f"{settings.SITE_BASE}/app-api/unsubscribe/{unsub_token}" if unsub_token else ""
-    html_parts.append(f"""
-    {membership_cta}
-    <hr>
-    <p><small>
-        {footer_note}<br>
-        <a href="{unsubscribe_url}">{unsubscribe_url}</a>
-    </small></p>
-    </body>
-    </html>
-    """)
+    hesap_url = f"{settings.SITE_BASE}/hesap"
 
-    return "".join(html_parts)
+    bolge_count = len(template_sections)
+    if digest_mode == 'ozet':
+        greeting = f"İyi günler. Bugün {bolge_count} bölgeden öne çıkan {total_article_count} haberi senin için seçtik."
+    else:
+        greeting = f"İyi günler. Bugün {bolge_count} bölgeden {total_article_count} haber var."
+
+    preview_text = template_sections[0]["articles"][0]["headline"] if template_sections and template_sections[0]["articles"] else header_text
+
+    env = Environment(
+        loader=FileSystemLoader(str(Path(__file__).resolve().parent.parent.parent / "templates")),
+        autoescape=True,
+    )
+    template = env.get_template("email_digest.html")
+    return template.render(
+        header_text=header_text,
+        logo_url=logo_url,
+        date_display=edition_data.get('date_display', ''),
+        edition_issue=edition_issue,
+        greeting=greeting,
+        preview_text=preview_text,
+        sections=template_sections,
+        membership_cta=not is_ki_business_daily_member,
+        hesap_url=hesap_url,
+        footer_note=footer_note,
+        unsubscribe_url=unsubscribe_url,
+    )
 
 
 @router.post("/internal/edition-published")

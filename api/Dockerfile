@@ -9,6 +9,7 @@ COPY app ./app
 COPY schema.sql .
 COPY data ./data
 COPY scripts ./scripts
+COPY templates ./templates
 
 EXPOSE 8000
 
