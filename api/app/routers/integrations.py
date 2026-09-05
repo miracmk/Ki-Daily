@@ -248,40 +248,62 @@ async def export_to_gsheets(kid_sess: Optional[str] = Cookie(None)):
         from ..exports import get_subscribers_for_export
         subscribers = get_subscribers_for_export()
 
-        # Verileri biçimlendir
-        values = [
-            [
-                'id', 'email', 'status', 'consent_text_version', 'personalize',
-                'digest_mode', 'confirmed_at', 'unsubscribed_at', 'reminder_sent_at', 'created_at'
-            ]
+        header = [
+            'id', 'email', 'status', 'consent_text_version', 'personalize',
+            'digest_mode', 'confirmed_at', 'unsubscribed_at', 'reminder_sent_at', 'created_at'
         ]
 
-        for sub in subscribers:
-            values.append([
-                sub.get('id'),
-                sub.get('email'),
-                sub.get('status'),
-                sub.get('consent_text_version'),
-                sub.get('personalize'),
-                sub.get('digest_mode'),
-                sub.get('confirmed_at'),
-                sub.get('unsubscribed_at'),
-                sub.get('reminder_sent_at'),
+        def row_for(sub):
+            return [
+                sub.get('id'), sub.get('email'), sub.get('status'),
+                sub.get('consent_text_version'), sub.get('personalize'),
+                sub.get('digest_mode'), sub.get('confirmed_at'),
+                sub.get('unsubscribed_at'), sub.get('reminder_sent_at'),
                 sub.get('created_at'),
-            ])
+            ]
 
-        # Google Sheets'e yaz
-        body = {'values': values}
-        request = service.spreadsheets().values().update(
-            spreadsheetId=spreadsheet_id,
-            range='A1',
-            valueInputOption='RAW',
-            body=body
-        )
-        response = request.execute()
+        # Mevcut "Newsletter Subs" tablosunun sekme yapısıyla uyumlu:
+        # üyeler (active/pending) -> Subscribed, çıkanlar -> Unsubscribed.
+        # Her kişi için sağlanan TÜM alanlar (status, personalize, digest_mode,
+        # tarihler dahil) yazılır — sadece e-posta değil.
+        subscribed_rows = [header] + [
+            row_for(s) for s in subscribers if s.get('status') in ('active', 'pending')
+        ]
+        unsubscribed_rows = [header] + [
+            row_for(s) for s in subscribers if s.get('status') in ('unsubscribed', 'bounced')
+        ]
+
+        total_updated = 0
+        for sheet_name, rows in (('Subscribed', subscribed_rows), ('Unsubscribed', unsubscribed_rows)):
+            # Sekme yoksa oluştur (mevcut "Newsletter Subs" tablosunda zaten var,
+            # ama farklı bir spreadsheet'te de çalışsın diye savunmacı).
+            try:
+                service.spreadsheets().batchUpdate(
+                    spreadsheetId=spreadsheet_id,
+                    body={"requests": [{"addSheet": {"properties": {"title": sheet_name}}}]}
+                ).execute()
+            except Exception:
+                pass  # Sekme zaten varsa Google API 400 döner, yoksay
+
+            # Önce eski içeriği temizle, sonra güncel veriyi yaz (stale satır kalmasın)
+            service.spreadsheets().values().clear(
+                spreadsheetId=spreadsheet_id, range=f"'{sheet_name}'!A:Z"
+            ).execute()
+            response = service.spreadsheets().values().update(
+                spreadsheetId=spreadsheet_id,
+                range=f"'{sheet_name}'!A1",
+                valueInputOption='RAW',
+                body={'values': rows}
+            ).execute()
+            total_updated += response.get('updatedCells', 0)
 
         logger.info(f"Admin {admin['email']} exported {len(subscribers)} subscribers to Google Sheets")
-        return {"exported": len(subscribers), "updated_cells": response.get('updatedCells')}
+        return {
+            "exported": len(subscribers),
+            "subscribed": len(subscribed_rows) - 1,
+            "unsubscribed": len(unsubscribed_rows) - 1,
+            "updated_cells": total_updated,
+        }
 
     except Exception as e:
         logger.exception(f"Error exporting to Google Sheets: {e}")
