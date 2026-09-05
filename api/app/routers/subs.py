@@ -84,17 +84,28 @@ async def subscribe(req: SubscribeRequest):
             unsub_url = f"{settings.SITE_BASE}/app-api/unsubscribe/{unsub_token}"
 
             html_body = f"""
-            <h2>Ki Business Daily Aboneliğini Onayla</h2>
+            <h2>Newsletter Aboneliğini Onayla</h2>
             <p>Aşağıdaki linke tıklayarak aboneliğinizi onaylayın:</p>
             <p><a href="{confirm_url}">Aboneliği Onayla</a></p>
             <p>Bu link 3 gün geçerlidir.</p>
+            <div style="background:#f0f6ff;border:1px solid #cfe0ff;border-radius:8px;padding:16px;margin:24px 0;">
+                <p style="margin:0 0 8px 0;">
+                    Newsletter aboneliği standart bir deneyim sunar. Onayladıktan sonra istersen
+                    <strong>Ki Business Daily Aboneliği</strong>'ne de geçebilirsin — sadece
+                    ilgilendiğin bölge ve konulardaki haberleri gördüğün, daha temiz ve hedef odaklı
+                    bir deneyim. Şu an bu da tamamen ücretsiz.
+                </p>
+                <p style="margin:0;">
+                    <a href="{settings.SITE_BASE}/hesap" style="background:#0066cc;color:#fff;padding:8px 16px;border-radius:4px;text-decoration:none;display:inline-block;">Kayıt Ol / Özelleştir</a>
+                </p>
+            </div>
             <p>---</p>
             <p><small><a href="{unsub_url}">Bültenin dışına çık</a></small></p>
             """
 
             send_email(
                 recipient=email,
-                subject="Ki Business Daily — Aboneliğini Onayla",
+                subject="Ki Business Daily — Newsletter Aboneliğini Onayla",
                 html_body=html_body
             )
             logger.info(f"Confirm mail sent to {email}")

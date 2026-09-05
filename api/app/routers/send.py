@@ -161,15 +161,17 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
 
     # Subscriber tercihlerini al
     dont_want_topics = set()
+    is_ki_business_daily_member = False
     try:
         with db_session() as conn:
-            # Personalize flag'ı kontrol et
+            # Personalize flag'ı kontrol et (= Ki Business Daily Aboneliği'ne kayıtlı mı)
             sub = conn.execute(
                 "SELECT personalize FROM subscribers WHERE id = ?",
                 (subscriber_id,)
             ).fetchone()
 
             if sub and sub['personalize']:
+                is_ki_business_daily_member = True
                 # dont_want tercihlerini al
                 prefs = conn.execute(
                     "SELECT topic_key FROM subscriber_preferences WHERE subscriber_id = ? AND interest_level = 'dont_want'",
@@ -287,10 +289,23 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
             if source:
                 html_parts.append(f"<p class=\"source\">Kaynak: {source}</p>")
 
+    # Ki Business Daily Aboneliği CTA — sadece henüz kişiselleştirmeyi açmamış
+    # (personalize=0) Newsletter abonelerine gösterilir; zaten üye olanlara gösterilmez.
+    membership_cta = ""
+    if not is_ki_business_daily_member:
+        hesap_url = f"{settings.SITE_BASE}/hesap"
+        membership_cta = f"""
+    <div style="background:#f0f6ff;border:1px solid #cfe0ff;border-radius:8px;padding:16px;margin:24px 0;">
+        <p style="margin:0 0 8px 0;color:#222;"><strong>Ki Business Daily Aboneliği'ne geç</strong> — sadece ilgilendiğin bölge ve konulardaki haberleri gör, daha temiz ve hedef odaklı bir deneyim yaşa. Şu an tamamen ücretsiz.</p>
+        <p style="margin:0;"><a href="{hesap_url}" style="background:#0066cc;color:#fff;padding:8px 16px;border-radius:4px;text-decoration:none;display:inline-block;">Kayıt Ol / Özelleştir</a></p>
+    </div>
+    """
+
     # Footer note (admin ayarlarından)
-    footer_note = admin_settings.get('footer_note', 'Bu bülteni Ki Business Daily aboneliğiniz nedeniyle alıyorsunuz.')
+    footer_note = admin_settings.get('footer_note', 'Bu bülteni Ki Business Daily Newsletter aboneliğiniz nedeniyle alıyorsunuz.')
     unsubscribe_url = f"{settings.SITE_BASE}/app-api/unsubscribe/{unsub_token}" if unsub_token else ""
     html_parts.append(f"""
+    {membership_cta}
     <hr>
     <p><small>
         {footer_note}<br>
