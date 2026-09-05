@@ -85,6 +85,14 @@ def init_db():
         _ensure_column(conn, 'subscribers', 'reminder_sent_at', 'reminder_sent_at TEXT')
         _ensure_column(conn, 'subscribers', 'digest_mode', "digest_mode TEXT DEFAULT 'full'")
 
+        # §2 (PLAN_SYNC_VE_PROFIL.md): Profil alanları (idempotent).
+        # NOT NULL/CHECK YOK — SQLite ALTER TABLE ile eklenemez ve mevcut aboneleri bozar.
+        # Zorunluluk API/Pydantic seviyesinde uygulanır (subs.py:SubscribeRequest).
+        _ensure_column(conn, 'subscribers', 'first_name', 'first_name TEXT')
+        _ensure_column(conn, 'subscribers', 'last_name',  'last_name TEXT')
+        _ensure_column(conn, 'subscribers', 'phone',      'phone TEXT')
+        _ensure_column(conn, 'subscribers', 'address',    'address TEXT')
+
         conn.commit()
         logger.info("Database schema initialized")
 

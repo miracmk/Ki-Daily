@@ -168,3 +168,7 @@ CREATE INDEX IF NOT EXISTS idx_engagement_sub_time ON engagement_events(subscrib
 CREATE INDEX IF NOT EXISTS idx_engagement_topic ON engagement_events(topic_key, metric);
 CREATE INDEX IF NOT EXISTS idx_referral_links_referrer ON referral_links(referrer_subscriber_id);
 CREATE INDEX IF NOT EXISTS idx_referral_clicks_link ON referral_clicks(referral_link_id);
+
+-- §2 (PLAN_SYNC_VE_PROFIL.md) — subscribers profil kolonları db.py:_ensure_column ile eklenir:
+--   first_name TEXT, last_name TEXT, phone TEXT, address TEXT
+-- (SQLite ALTER TABLE NOT NULL desteklemediği için bu tabloya DDL olarak yazılmaz)

@@ -172,12 +172,19 @@
     text-align:center;max-width:520px;margin:0 auto}
   .subscribe h4{margin:0 0 4px;text-transform:uppercase;letter-spacing:.08em;font-size:15px}
   .subscribe p{margin:0 0 14px;color:var(--muted);font-size:13px}
-  .subscribe form{display:flex;gap:8px}
-  .subscribe input[type=email]{flex:1;padding:10px;border:1px solid var(--rule);
-    font-family:inherit;font-size:14px;background:#fff}
+  .subscribe form{display:flex;flex-direction:column;gap:8px}
+  .subscribe .name-row{display:flex;gap:8px}
+  .subscribe .name-row input{flex:1;min-width:0}
+  .subscribe input[type=email],
+  .subscribe input[type=text],
+  .subscribe input[type=tel]{width:100%;padding:10px;border:1px solid var(--rule);
+    background:var(--paper);font-family:inherit;font-size:14px;box-sizing:border-box}
+  .subscribe details{font-size:13px;color:var(--muted)}
+  .subscribe details summary{cursor:pointer;padding:4px 0}
+  .subscribe details .opt-fields{display:flex;flex-direction:column;gap:8px;margin-top:8px}
   .subscribe button{padding:10px 18px;border:1px solid var(--rule);background:var(--ink);
     color:var(--paper);font-family:inherit;font-size:14px;text-transform:uppercase;
-    letter-spacing:.05em;cursor:pointer}
+    letter-spacing:.05em;cursor:pointer;align-self:flex-start}
   .subscribe button:hover{background:var(--accent);border-color:var(--accent)}
   .subscribe .msg{margin-top:10px;font-size:13px;min-height:16px}
   footer .fine-print{text-align:center;color:var(--muted);font-size:12px;margin-top:18px}
@@ -276,13 +283,26 @@
       <h4>Bültene Abone Ol</h4>
       <p>Her sabah e-postana düşsün.</p>
       <form id="ki-daily-subscribe-form">
-        <input type="email" name="email" placeholder="eposta@adresin.com" required>
+        <div class="name-row">
+          <input type="text" name="first_name" placeholder="Adın" required maxlength="80" autocomplete="given-name">
+          <input type="text" name="last_name" placeholder="Soyadın" required maxlength="80" autocomplete="family-name">
+        </div>
+        <input type="email" name="email" placeholder="eposta@adresin.com" required autocomplete="email">
+        <details>
+          <summary>İsteğe bağlı: telefon ve adres</summary>
+          <div class="opt-fields">
+            <input type="tel" name="phone" placeholder="Telefon (isteğe bağlı)" maxlength="32" autocomplete="tel">
+            <input type="text" name="address" placeholder="Adres (isteğe bağlı)" maxlength="500" autocomplete="street-address">
+          </div>
+        </details>
         <button type="submit">Abone Ol</button>
       </form>
       <div style="font-size:12px;margin-top:8px;color:var(--muted)">
         <label style="display:flex;gap:6px;align-items:flex-start">
           <input type="checkbox" name="consent" required style="margin-top:2px">
-          <span>Bültene abone olmak için e-posta adresimi saklanmasına ve haber gönderilmesine izin veriyorum. Bkz. <a href="/privacy" style="color:inherit">gizlilik politikası</a>.</span>
+          <span>Bültene abone olmak için ad, soyad ve e-posta adresim (ile verdiysem telefon ve
+          adresim) saklanmasına ve bana haber gönderilmesine izin veriyorum. Bkz.
+          <a href="/privacy" style="color:inherit">gizlilik politikası</a>.</span>
         </label>
       </div>
       <div class="msg" id="ki-daily-subscribe-msg"></div>
@@ -334,11 +354,21 @@
       msg.textContent = 'Lütfen rıza verin.';
       return;
     }
+    var first = form.first_name.value.trim();
+    var last  = form.last_name.value.trim();
     var email = form.email.value.trim();
+    if (!first || !last) {
+      msg.textContent = 'Ad ve soyad zorunludur.';
+      return;
+    }
     msg.textContent = 'Gönderiliyor…';
     // Referral tracking (Dalga G)
     var ref = new URLSearchParams(location.search).get('ref');
-    var body = {email: email};
+    var body = {email: email, first_name: first, last_name: last};
+    var phone = form.phone ? form.phone.value.trim() : '';
+    var address = form.address ? form.address.value.trim() : '';
+    if (phone) body.phone = phone;
+    if (address) body.address = address;
     if (ref) body.ref = ref;
     fetch('https://daily.kibusiness.co/app-api/subscribe', {
       method: 'POST',

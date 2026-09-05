@@ -1,7 +1,9 @@
+import html as _html
 import logging
 import requests
+from typing import Optional
 from fastapi import APIRouter, HTTPException, Request, BackgroundTasks
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from jinja2 import Template
 import os
 
@@ -9,6 +11,7 @@ from ..db import db_session
 from ..tokens import create_token, verify_token
 from ..mailer import send_email
 from ..config import get_settings
+from ..gsheets_sync import sync_subscriber_to_sheets   # §1 (PLAN_SYNC_VE_PROFIL.md)
 from .send import get_admin_settings
 
 logger = logging.getLogger(__name__)
@@ -55,9 +58,40 @@ def _send_webhook_notification(event: str, data: dict) -> None:
         logger.warning(f"Webhook error ({event}): {e}")
 
 
+# §2 (PLAN_SYNC_VE_PROFIL.md): consent metni yeni veri kapsamını (isim/soyisim/telefon/adres)
+# içerdiği için YENİ abonelerde consent sürümü v2'ye çıkarılır. Mevcut v1 / legacy-n8n
+# abonelere RETROAKTİF UYGULANMAZ.
+CONSENT_TEXT_VERSION = 'v2'
+
+# Serbest metin alanları için üst sınırlar (DB'de CHECK yok — §2.1)
+MAX_NAME_LEN = 80
+MAX_PHONE_LEN = 32
+MAX_ADDRESS_LEN = 500
+
+
 class SubscribeRequest(BaseModel):
     email: str
-    ref: str = None  # Referral nonce (Dalga G)
+    first_name: str = Field(..., min_length=1, max_length=MAX_NAME_LEN)
+    last_name: str = Field(..., min_length=1, max_length=MAX_NAME_LEN)
+    phone: Optional[str] = Field(None, max_length=MAX_PHONE_LEN)
+    address: Optional[str] = Field(None, max_length=MAX_ADDRESS_LEN)
+    ref: Optional[str] = None  # Referral nonce (Dalga G)
+
+    @field_validator('first_name', 'last_name')
+    @classmethod
+    def _strip_required(cls, v: str) -> str:
+        v = (v or '').strip()
+        if not v:
+            raise ValueError('boş olamaz')
+        return v
+
+    @field_validator('phone', 'address')
+    @classmethod
+    def _strip_optional(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
 
 
 @router.post("/subscribe")
@@ -88,19 +122,32 @@ async def subscribe(req: SubscribeRequest):
                     # Don't send another mail
                     return {"ok": True}
                 elif existing['status'] == 'unsubscribed':
-                    # Reactivate
+                    # Reactivate (§2: form yeniden dolduruldu, profili tazele)
                     conn.execute(
-                        "UPDATE subscribers SET status = ?, updated_at = datetime('now') WHERE id = ?",
-                        ('pending', existing['id'])
+                        """UPDATE subscribers
+                              SET status = ?,
+                                  first_name = ?,
+                                  last_name = ?,
+                                  phone = COALESCE(?, phone),
+                                  address = COALESCE(?, address),
+                                  consent_text_version = ?,
+                                  updated_at = datetime('now')
+                            WHERE id = ?""",
+                        ('pending', req.first_name, req.last_name,
+                         req.phone, req.address, CONSENT_TEXT_VERSION, existing['id'])
                     )
                     subscriber_id = existing['id']
                 else:
                     return {"ok": True}
             else:
-                # Create new subscriber
+                # Create new subscriber (§2: profil alanları)
                 cursor = conn.execute(
-                    "INSERT INTO subscribers (email, status, consent_text_version) VALUES (?, ?, ?)",
-                    (email, 'pending', 'v1')
+                    """INSERT INTO subscribers
+                           (email, status, consent_text_version,
+                            first_name, last_name, phone, address)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (email, 'pending', CONSENT_TEXT_VERSION,
+                     req.first_name, req.last_name, req.phone, req.address)
                 )
                 subscriber_id = cursor.lastrowid
 
@@ -131,9 +178,10 @@ async def subscribe(req: SubscribeRequest):
         if subscriber_id and token:
             confirm_url = f"{settings.SITE_BASE}/app-api/confirm/{token}"
             unsub_url = f"{settings.SITE_BASE}/app-api/unsubscribe/{unsub_token}"
+            greeting_name = _html.escape(req.first_name)
 
             html_body = f"""
-            <h2>Newsletter Aboneliğini Onayla</h2>
+            <h2>{greeting_name}, Newsletter Aboneliğini Onayla</h2>
             <p>Aşağıdaki linke tıklayarak aboneliğinizi onaylayın:</p>
             <p><a href="{confirm_url}">Aboneliği Onayla</a></p>
             <p>Bu link 3 gün geçerlidir.</p>
@@ -223,6 +271,9 @@ async def confirm_subscription(token: str, background_tasks: BackgroundTasks):
             "status": "active"
         })
 
+        # Google Sheets gerçek zamanlı senkron (§1) — arka plan, hata dışa sızmaz
+        background_tasks.add_task(sync_subscriber_to_sheets, subscriber_id, "activated")
+
         # Send welcome mail in background (F1)
         settings = get_settings()
         unsub_token = create_token(purpose='unsubscribe', subscriber_id=subscriber_id)
@@ -290,7 +341,7 @@ async def unsubscribe_get(token: str):
 
 
 @router.post("/unsubscribe/{token}")
-async def unsubscribe_post(token: str):
+async def unsubscribe_post(token: str, background_tasks: BackgroundTasks):
     """
     POST unsubscribe: actually unsubscribe
     """
@@ -309,6 +360,16 @@ async def unsubscribe_post(token: str):
             )
 
         logger.info(f"Subscriber {subscriber_id} unsubscribed")
+
+        # Webhook bildirimi (Dalga H — H2 deseniyle simetri)
+        _send_webhook_notification("subscriber.unsubscribed", {
+            "subscriber_id": subscriber_id,
+            "status": "unsubscribed"
+        })
+
+        # Google Sheets gerçek zamanlı senkron (§1) — arka plan, hata dışa sızmaz
+        background_tasks.add_task(sync_subscriber_to_sheets, subscriber_id, "unsubscribed")
+
         return {"status": "success", "message": "Başarıyla çıkış yaptınız"}
 
     except Exception as e:

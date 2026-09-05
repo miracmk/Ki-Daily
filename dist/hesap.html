@@ -93,9 +93,30 @@
       <h2>Hesap Bilgileri</h2>
       <p><strong>E-Posta:</strong> <span id="account-email"></span></p>
       <p><strong>Abone Durumu:</strong> <span id="account-status"></span></p>
+
+      <h3 style="margin-top:24px">Profil</h3>
+      <div id="profile-msg" class="msg" style="display:none"></div>
+      <div class="form-group">
+        <label for="profile-first-name">Ad *</label>
+        <input type="text" id="profile-first-name" maxlength="80" autocomplete="given-name" required>
+      </div>
+      <div class="form-group">
+        <label for="profile-last-name">Soyad *</label>
+        <input type="text" id="profile-last-name" maxlength="80" autocomplete="family-name" required>
+      </div>
+      <div class="form-group">
+        <label for="profile-phone">Telefon (isteğe bağlı)</label>
+        <input type="tel" id="profile-phone" maxlength="32" autocomplete="tel">
+      </div>
+      <div class="form-group">
+        <label for="profile-address">Adres (isteğe bağlı)</label>
+        <textarea id="profile-address" rows="3" maxlength="500" autocomplete="street-address"></textarea>
+      </div>
+      <button type="button" id="btn-save-profile">Profili Kaydet</button>
+
       <div style="margin-top:20px">
         <button type="button" id="btn-logout">Çıkış Yap</button>
-        <button type="button" id="btn-delete" style="margin-left:10px;background:#dc3545">Hesapı Sil</button>
+        <button type="button" id="btn-delete" style="margin-left:10px;background:#dc3545">Hesabı Sil</button>
       </div>
     </div>
 
@@ -213,6 +234,16 @@
     }[data.status] || data.status;
 
     personalizeSwitch.checked = data.personalize;
+
+    // §2: profil alanlarını doldur
+    var pf = document.getElementById('profile-first-name');
+    var pl = document.getElementById('profile-last-name');
+    var pp = document.getElementById('profile-phone');
+    var pa = document.getElementById('profile-address');
+    if (pf) pf.value = data.first_name || '';
+    if (pl) pl.value = data.last_name || '';
+    if (pp) pp.value = data.phone || '';
+    if (pa) pa.value = data.address || '';
 
     // F3: Set digest_mode from data (default to 'full')
     var digestMode = data.digest_mode || 'full';
@@ -388,6 +419,43 @@
       showMsg('Bağlantı hatası', true);
     });
   });
+
+  var btnSaveProfile = document.getElementById('btn-save-profile');
+  var profileMsg = document.getElementById('profile-msg');
+  if (btnSaveProfile) {
+    btnSaveProfile.addEventListener('click', function(){
+      var first = document.getElementById('profile-first-name').value.trim();
+      var last  = document.getElementById('profile-last-name').value.trim();
+      var phone = document.getElementById('profile-phone').value.trim();
+      var address = document.getElementById('profile-address').value.trim();
+
+      function show(text, isError){
+        profileMsg.textContent = text;
+        profileMsg.style.display = 'block';
+        profileMsg.style.color = isError ? '#dc3545' : 'inherit';
+      }
+
+      if (!first || !last) { show('Ad ve soyad zorunludur.', true); return; }
+
+      show('Kaydediliyor…', false);
+      fetch('https://daily.kibusiness.co/app-api/me/profile', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          first_name: first,
+          last_name: last,
+          phone: phone || null,
+          address: address || null
+        })
+      }).then(function(r){
+        if (r.ok) { show('Profil kaydedildi.', false); }
+        else { show('Kaydedilemedi (' + r.status + ').', true); }
+      }).catch(function(){
+        show('Bağlantı hatası.', true);
+      });
+    });
+  }
 
   btnLogout.addEventListener('click', function(){
     if (confirm('Çıkış yapılsın mı?')) {

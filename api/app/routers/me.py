@@ -6,7 +6,7 @@ import json
 from typing import Optional, List
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, Cookie
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..config import get_settings
 from ..db import db_session
@@ -17,6 +17,18 @@ router = APIRouter()
 # F4: Topic type whitelist (only 'bolge' and 'ilgi_alani')
 ALLOWED_TOPIC_TYPES = {'bolge', 'ilgi_alani'}
 ALLOWED_INTEREST_LEVELS = {'want', 'dont_want'}
+
+# §2 (PLAN_SYNC_VE_PROFIL.md): Profil güncelleme
+MAX_NAME_LEN = 80
+MAX_PHONE_LEN = 32
+MAX_ADDRESS_LEN = 500
+
+
+class MeProfileRequest(BaseModel):
+    first_name: str = Field(..., min_length=1, max_length=MAX_NAME_LEN)
+    last_name: str = Field(..., min_length=1, max_length=MAX_NAME_LEN)
+    phone: Optional[str] = Field(None, max_length=MAX_PHONE_LEN)
+    address: Optional[str] = Field(None, max_length=MAX_ADDRESS_LEN)
 
 
 class PreferenceItem(BaseModel):
@@ -66,9 +78,11 @@ async def get_me(kid_sess: Optional[str] = Cookie(None)):
 
     try:
         with db_session() as conn:
-            # Subscriber bilgileri
+            # Subscriber bilgileri (§2: profil alanları)
             subscriber = conn.execute(
-                "SELECT id, email, status, created_at, personalize, digest_mode FROM subscribers WHERE id = ?",
+                """SELECT id, email, status, created_at, personalize, digest_mode,
+                          first_name, last_name, phone, address
+                     FROM subscribers WHERE id = ?""",
                 (subscriber_id,)
             ).fetchone()
 
@@ -85,6 +99,11 @@ async def get_me(kid_sess: Optional[str] = Cookie(None)):
                 "id": subscriber['id'],
                 "email": subscriber['email'],
                 "status": subscriber['status'],
+                # §2: profil alanları — mevcut abonelerde NULL olabilir, '' olarak döner
+                "first_name": subscriber['first_name'] or '',
+                "last_name": subscriber['last_name'] or '',
+                "phone": subscriber['phone'] or '',
+                "address": subscriber['address'] or '',
                 "personalize": bool(subscriber['personalize'] if subscriber['personalize'] else False),
                 "digest_mode": subscriber['digest_mode'] or 'full',  # F3: default to 'full'
                 "created_at": subscriber['created_at'],
@@ -104,6 +123,54 @@ async def get_me(kid_sess: Optional[str] = Cookie(None)):
     except Exception as e:
         logger.exception(f"Error fetching user data: {e}")
         raise HTTPException(status_code=500, detail="Hata")
+
+
+@router.put("/me/profile")
+async def update_profile(
+    req: MeProfileRequest,
+    kid_sess: Optional[str] = Cookie(None)
+):
+    """
+    Profil alanlarını güncelle (§2 — isim, soyisim, telefon, adres).
+    Oturum gerekli. E-posta BU ENDPOINT'TEN DEĞİŞTİRİLEMEZ
+    (e-posta değişimi yeni bir double opt-in akışı gerektirir — kapsam dışı).
+    """
+    subscriber_id = get_session_subscriber_id(kid_sess)
+    if not subscriber_id:
+        raise HTTPException(status_code=401, detail="Oturum gerekli")
+
+    first_name = req.first_name.strip()
+    last_name = req.last_name.strip()
+    if not first_name or not last_name:
+        raise HTTPException(status_code=400, detail="İsim ve soyisim zorunludur")
+
+    phone = (req.phone or '').strip() or None
+    address = (req.address or '').strip() or None
+
+    try:
+        with db_session() as conn:
+            result = conn.execute(
+                """UPDATE subscribers
+                      SET first_name = ?,
+                          last_name = ?,
+                          phone = ?,
+                          address = ?,
+                          updated_at = datetime('now')
+                    WHERE id = ?""",
+                (first_name, last_name, phone, address, subscriber_id)
+            )
+
+            if result.rowcount == 0:
+                raise HTTPException(status_code=404, detail="Abone bulunamadı")
+
+        logger.info(f"Profile updated for subscriber {subscriber_id}")
+        return {"ok": True}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception(f"Error updating profile: {e}")
+        raise HTTPException(status_code=500, detail="Profil güncelleme hatası")
 
 
 @router.put("/me/preferences")

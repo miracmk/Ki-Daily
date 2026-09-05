@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 from ..config import get_settings
 from ..db import db_session
 from .send import get_admin_settings, render_digest_html
-from ..exports import get_subscribers_for_export, escape_csv_cell
+from ..exports import get_subscribers_for_export, escape_csv_cell, EXPORT_COLUMNS
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -862,13 +862,7 @@ async def export_subscribers_csv(kid_sess: Optional[str] = Cookie(None)):
 
         # CSV oluştur (UTF-8-sig = BOM)
         output = io.StringIO()
-        writer = csv.DictWriter(
-            output,
-            fieldnames=[
-                'id', 'email', 'status', 'consent_text_version', 'personalize',
-                'digest_mode', 'confirmed_at', 'unsubscribed_at', 'reminder_sent_at', 'created_at'
-            ]
-        )
+        writer = csv.DictWriter(output, fieldnames=EXPORT_COLUMNS)
 
         # Header
         writer.writeheader()
@@ -934,10 +928,7 @@ async def export_subscribers_xlsx(kid_sess: Optional[str] = Cookie(None)):
         ws = wb.create_sheet("Subscribers")
 
         # Header
-        headers = [
-            'id', 'email', 'status', 'consent_text_version', 'personalize',
-            'digest_mode', 'confirmed_at', 'unsubscribed_at', 'reminder_sent_at', 'created_at'
-        ]
+        headers = list(EXPORT_COLUMNS)
         ws.append(headers)
 
         # İlk satırı kalın yap (write_only modunda freeze_panes yapılamaz, ama stili uygula)
@@ -945,19 +936,7 @@ async def export_subscribers_xlsx(kid_sess: Optional[str] = Cookie(None)):
 
         # Satırlar
         for sub in subscribers:
-            row = [
-                sub.get('id'),
-                sub.get('email'),
-                sub.get('status'),
-                sub.get('consent_text_version'),
-                sub.get('personalize'),
-                sub.get('digest_mode'),
-                sub.get('confirmed_at'),
-                sub.get('unsubscribed_at'),
-                sub.get('reminder_sent_at'),
-                sub.get('created_at'),
-            ]
-            ws.append(row)
+            ws.append([sub.get(col) for col in EXPORT_COLUMNS])
 
         # Dosya adı
         from datetime import date

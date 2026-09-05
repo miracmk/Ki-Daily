@@ -85,7 +85,11 @@ async def export_to_notion(kid_sess: Optional[str] = Cookie(None)):
     try:
         with db_session() as conn:
             subscribers = conn.execute("""
-                SELECT id, email, status, created_at, confirmed_at
+                SELECT id, email, status, created_at, confirmed_at,
+                       COALESCE(first_name, '') as first_name,
+                       COALESCE(last_name, '')  as last_name,
+                       COALESCE(phone, '')      as phone,
+                       COALESCE(address, '')    as address
                 FROM subscribers
                 ORDER BY id
             """).fetchall()
@@ -104,6 +108,11 @@ async def export_to_notion(kid_sess: Optional[str] = Cookie(None)):
                         "Status": {"select": {"name": sub['status']}},
                         "Subscriber ID": {"number": sub['id']},
                         "Created At": {"date": {"start": sub['created_at'][:10]}},
+                        # §2 (PLAN_SYNC_VE_PROFIL.md): profil alanları
+                        "First Name": {"rich_text": [{"text": {"content": sub['first_name']}}]},
+                        "Last Name": {"rich_text": [{"text": {"content": sub['last_name']}}]},
+                        "Phone": {"phone_number": sub['phone'] or None},
+                        "Address": {"rich_text": [{"text": {"content": sub['address']}}]},
                     }
                 }
 
@@ -244,23 +253,15 @@ async def export_to_gsheets(kid_sess: Optional[str] = Cookie(None)):
         # Google Sheets API'ye bağlan
         service = build("sheets", "v4", credentials=creds)
 
-        # Abone listesini oku
-        from ..exports import get_subscribers_for_export
+        # Abone listesini oku (§2: paylaşılan SHEET_HEADER/sheet_row_for ile — hem bu
+        # manuel tam export hem gsheets_sync.py'deki gerçek zamanlı senkron AYNI formatı üretir)
+        from ..exports import get_subscribers_for_export, SHEET_HEADER, sheet_row_for
         subscribers = get_subscribers_for_export()
 
-        header = [
-            'id', 'email', 'status', 'consent_text_version', 'personalize',
-            'digest_mode', 'confirmed_at', 'unsubscribed_at', 'reminder_sent_at', 'created_at'
-        ]
+        header = list(SHEET_HEADER)
 
         def row_for(sub):
-            return [
-                sub.get('id'), sub.get('email'), sub.get('status'),
-                sub.get('consent_text_version'), sub.get('personalize'),
-                sub.get('digest_mode'), sub.get('confirmed_at'),
-                sub.get('unsubscribed_at'), sub.get('reminder_sent_at'),
-                sub.get('created_at'),
-            ]
+            return sheet_row_for(sub)
 
         # Mevcut "Newsletter Subs" tablosunun sekme yapısıyla uyumlu:
         # üyeler (active/pending) -> Subscribed, çıkanlar -> Unsubscribed.
