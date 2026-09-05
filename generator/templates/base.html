@@ -268,7 +268,7 @@
     <label for="ki-player-volume" class="sr-only">Ses düzeyi</label>
     <input type="range" id="ki-player-volume" min="0" max="100" value="35">
   </span>
-  <audio id="ki-player-audio-play" preload="none" loop src="/static/ki-play.mp3"></audio>
+  <audio id="ki-player-audio-play" preload="none"></audio>
   <audio id="ki-player-audio-radio" preload="none" src="https://ice1.somafm.com/groovesalad-128-mp3"></audio>
 </div>
 <dialog id="ki-daily-modal">
@@ -412,6 +412,36 @@
   var audioPlay = document.getElementById('ki-player-audio-play');
   var audioRadio = document.getElementById('ki-player-audio-radio');
   var volume = document.getElementById('ki-player-volume');
+
+  // Ki Play — royalty-free (Pixabay License, atıf gerekmez) çalma listesi.
+  // Tek 40 saniyelik loop yerine 6 parçalık, ~3-4 dk'lık gerçek bir playlist.
+  var KI_PLAY_TRACKS = [
+    {src: '/static/ki-play-1-reading.mp3', title: 'Reading — leberch'},
+    {src: '/static/ki-play-2-reading-books.mp3', title: 'Reading Books — leberch'},
+    {src: '/static/ki-play-3-classical-warm.mp3', title: 'Classical Piano — KonstantinPazuzuStudio'},
+    {src: '/static/ki-play-4-blue-hour.mp3', title: 'Blue Hour Archive — The217AMLibrary'},
+    {src: '/static/ki-play-5-neoclassical.mp3', title: 'Neoclassical Piano & Strings — MindfulLiving'},
+    {src: '/static/ki-play-6-ashveil.mp3', title: 'Ashveil — The217AMLibrary'}
+  ];
+  // Sayfa her açıldığında karışık ama sabit bir sıra (aynı oturumda tutarlı).
+  var kiPlayOrder = KI_PLAY_TRACKS.map(function(_, i){ return i; });
+  for (var i = kiPlayOrder.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var tmp = kiPlayOrder[i]; kiPlayOrder[i] = kiPlayOrder[j]; kiPlayOrder[j] = tmp;
+  }
+  var kiPlayPos = 0;
+
+  function loadKiPlayTrack(pos){
+    var track = KI_PLAY_TRACKS[kiPlayOrder[pos % kiPlayOrder.length]];
+    audioPlay.src = track.src;
+    playBtn.title = 'Ki Play — ' + track.title;
+  }
+  audioPlay.addEventListener('ended', function(){
+    kiPlayPos = (kiPlayPos + 1) % kiPlayOrder.length;
+    loadKiPlayTrack(kiPlayPos);
+    audioPlay.play().catch(function(){});
+  });
+  loadKiPlayTrack(kiPlayPos);
 
   var savedVol = parseInt(localStorage.getItem('ki-player-volume') || '35', 10);
   if (isNaN(savedVol) || savedVol < 0 || savedVol > 100) savedVol = 35;
