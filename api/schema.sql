@@ -111,6 +111,12 @@ INSERT OR IGNORE INTO admin_settings(key,value) VALUES
   ('header_text',      'Ki Business Daily'),
   ('footer_note',      'Bu bülteni Ki Business Daily aboneliğiniz nedeniyle alıyorsunuz.');
 
+-- Dalga H — Entegrasyon ayarları
+INSERT OR IGNORE INTO admin_settings(key,value) VALUES
+  ('webhook_url',        ''),
+  ('notion_database_id', ''),
+  ('gsheets_spreadsheet_id', '');
+
 -- Engagement Events (Dalga E/11 — Scroll/Dwell Takibi)
 CREATE TABLE IF NOT EXISTS engagement_events (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -5,15 +5,18 @@ Dalga E'de e-posta ayarı paneli + scroll/dwell özeti eklendi.
 """
 import logging
 import requests
+import csv
+import io
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Cookie, Response, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 from ..config import get_settings
 from ..db import db_session
 from .send import get_admin_settings, render_digest_html
+from ..exports import get_subscribers_for_export, escape_csv_cell
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -604,7 +607,11 @@ async def save_email_settings(request: Request, kid_sess: Optional[str] = Cookie
         'subject_template': str(form_data.get('subject_template', '')).strip()[:500],
         'logo_url': str(form_data.get('logo_url', '')).strip()[:500],
         'header_text': str(form_data.get('header_text', '')).strip()[:200],
-        'footer_note': str(form_data.get('footer_note', '')).strip()[:500]
+        'footer_note': str(form_data.get('footer_note', '')).strip()[:500],
+        # Dalga H — Entegrasyon ayarları
+        'webhook_url': str(form_data.get('webhook_url', '')).strip()[:500],
+        'notion_database_id': str(form_data.get('notion_database_id', '')).strip()[:500],
+        'gsheets_spreadsheet_id': str(form_data.get('gsheets_spreadsheet_id', '')).strip()[:500]
     }
 
     try:
@@ -785,3 +792,147 @@ async def preview_email(kid_sess: Optional[str] = Cookie(None)):
     except Exception as e:
         logger.exception(f"Error generating email preview: {e}")
         return HTMLResponse(content=f"<p>Önizleme oluşturulamadı: {str(e)[:100]}</p>")
+
+
+# ============================================================================
+# Dışa Aktarma (Dalga H — H1/H5)
+# ============================================================================
+
+@router.get('/admin/export/subscribers.csv')
+async def export_subscribers_csv(kid_sess: Optional[str] = Cookie(None)):
+    """
+    Abone listesini CSV olarak dışa aktar.
+    Dalga H — H1
+    Kolon sırasını exports.py'deki get_subscribers_for_export ile sınırla.
+    UTF-8 BOM yaz (Excel Türkçe karakterleri bozmasın).
+    """
+    try:
+        admin = get_admin_user(kid_sess)
+    except HTTPException:
+        raise HTTPException(status_code=403, detail="Unauthorized")
+
+    try:
+        subscribers = get_subscribers_for_export()
+
+        # CSV oluştur (UTF-8-sig = BOM)
+        output = io.StringIO()
+        writer = csv.DictWriter(
+            output,
+            fieldnames=[
+                'id', 'email', 'status', 'consent_text_version', 'personalize',
+                'digest_mode', 'confirmed_at', 'unsubscribed_at', 'reminder_sent_at', 'created_at'
+            ]
+        )
+
+        # Header
+        writer.writeheader()
+
+        # Satırlar (CSV enjeksiyonu savunması)
+        for sub in subscribers:
+            escaped_sub = {}
+            for key, value in sub.items():
+                if isinstance(value, str):
+                    escaped_sub[key] = escape_csv_cell(value)
+                else:
+                    escaped_sub[key] = value
+
+            writer.writerow(escaped_sub)
+
+        csv_content = output.getvalue()
+
+        # UTF-8 BOM ekle
+        csv_with_bom = '﻿' + csv_content
+
+        # Dosya adı
+        from datetime import date
+        today = date.today().strftime('%Y%m%d')
+        filename = f"kidaily-subscribers-{today}.csv"
+
+        logger.info(f"Admin {admin['email']} exported {len(subscribers)} subscribers to CSV")
+
+        return StreamingResponse(
+            iter([csv_with_bom]),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        )
+
+    except Exception as e:
+        logger.exception(f"Error exporting subscribers to CSV: {e}")
+        raise HTTPException(status_code=500, detail="Dışa aktarma başarısız")
+
+
+@router.get('/admin/export/subscribers.xlsx')
+async def export_subscribers_xlsx(kid_sess: Optional[str] = Cookie(None)):
+    """
+    Abone listesini xlsx olarak dışa aktar.
+    Dalga H — H5
+    openpyxl kullanır (fonksiyon içinde import, try/except HTTPException(503))
+    """
+    try:
+        admin = get_admin_user(kid_sess)
+    except HTTPException:
+        raise HTTPException(status_code=403, detail="Unauthorized")
+
+    try:
+        import openpyxl
+        from openpyxl.styles import Font
+    except ImportError:
+        logger.warning("openpyxl not installed, returning 503")
+        raise HTTPException(status_code=503, detail="xlsx export not available")
+
+    try:
+        subscribers = get_subscribers_for_export()
+
+        # Workbook oluştur (write_only modu için sheet manuel oluştur)
+        wb = openpyxl.Workbook(write_only=True)
+        ws = wb.create_sheet("Subscribers")
+
+        # Header
+        headers = [
+            'id', 'email', 'status', 'consent_text_version', 'personalize',
+            'digest_mode', 'confirmed_at', 'unsubscribed_at', 'reminder_sent_at', 'created_at'
+        ]
+        ws.append(headers)
+
+        # İlk satırı kalın yap (write_only modunda freeze_panes yapılamaz, ama stili uygula)
+        # write_only modunda stil uygulanması sınırlı olduğundan, en azından headers'ı ekledik
+
+        # Satırlar
+        for sub in subscribers:
+            row = [
+                sub.get('id'),
+                sub.get('email'),
+                sub.get('status'),
+                sub.get('consent_text_version'),
+                sub.get('personalize'),
+                sub.get('digest_mode'),
+                sub.get('confirmed_at'),
+                sub.get('unsubscribed_at'),
+                sub.get('reminder_sent_at'),
+                sub.get('created_at'),
+            ]
+            ws.append(row)
+
+        # Dosya adı
+        from datetime import date
+        today = date.today().strftime('%Y%m%d')
+        filename = f"kidaily-subscribers-{today}.xlsx"
+
+        # Belleğe yaz
+        output = io.BytesIO()
+        wb.save(output)
+        output.seek(0)
+
+        logger.info(f"Admin {admin['email']} exported {len(subscribers)} subscribers to xlsx")
+
+        return StreamingResponse(
+            iter([output.getvalue()]),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        )
+
+    except ImportError:
+        raise HTTPException(status_code=503, detail="xlsx export not available")
+    except Exception as e:
+        logger.exception(f"Error exporting subscribers to xlsx: {e}")
+        raise HTTPException(status_code=500, detail="Dışa aktarma başarısız")

@@ -1,4 +1,5 @@
 import logging
+import requests
 from fastapi import APIRouter, HTTPException, Request, BackgroundTasks
 from pydantic import BaseModel, EmailStr
 from jinja2 import Template
@@ -8,9 +9,50 @@ from ..db import db_session
 from ..tokens import create_token, verify_token
 from ..mailer import send_email
 from ..config import get_settings
+from .send import get_admin_settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _send_webhook_notification(event: str, data: dict) -> None:
+    """
+    Webhook bildirim gönder (Dalga H — H2).
+    Hiçbir zaman exception fırlatmaz, yalnız warning loglar.
+    """
+    try:
+        # admin_settings'den webhook_url'yi al
+        settings = get_admin_settings()
+        webhook_url = settings.get('webhook_url', '').strip()
+
+        if not webhook_url:
+            # Webhook kapalı
+            return
+
+        # ISO 8601 timestamp
+        from datetime import datetime, timezone
+        at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+        payload = {
+            "event": event,
+            "at": at,
+            "data": data
+        }
+
+        response = requests.post(
+            webhook_url,
+            json=payload,
+            timeout=5
+        )
+
+        if response.status_code >= 200 and response.status_code < 300:
+            logger.info(f"Webhook sent: {event}")
+        else:
+            logger.warning(f"Webhook failed: {event} → {response.status_code}")
+
+    except Exception as e:
+        # Webhook başarısızlığı hiçbir zaman subscribe/confirm işlemini çökertmez (K6)
+        logger.warning(f"Webhook error ({event}): {e}")
 
 
 class SubscribeRequest(BaseModel):
@@ -174,6 +216,12 @@ async def confirm_subscription(token: str, background_tasks: BackgroundTasks):
             email = sub['email'] if sub else '?'
 
         logger.info(f"Subscriber {subscriber_id} ({email}) confirmed")
+
+        # Webhook bildirimi (Dalga H — H2)
+        _send_webhook_notification("subscriber.activated", {
+            "subscriber_id": subscriber_id,
+            "status": "active"
+        })
 
         # Send welcome mail in background (F1)
         settings = get_settings()

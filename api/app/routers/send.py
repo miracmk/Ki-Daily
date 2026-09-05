@@ -18,6 +18,47 @@ from ..tokens import create_token
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+
+def _send_webhook_notification(event: str, data: dict) -> None:
+    """
+    Webhook bildirim gönder (Dalga H — H2).
+    Hiçbir zaman exception fırlatmaz, yalnız warning loglar.
+    """
+    try:
+        # admin_settings'den webhook_url'yi al
+        settings = get_admin_settings()
+        webhook_url = settings.get('webhook_url', '').strip()
+
+        if not webhook_url:
+            # Webhook kapalı
+            return
+
+        # ISO 8601 timestamp
+        from datetime import datetime, timezone
+        at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+        payload = {
+            "event": event,
+            "at": at,
+            "data": data
+        }
+
+        response = requests.post(
+            webhook_url,
+            json=payload,
+            timeout=5
+        )
+
+        if response.status_code >= 200 and response.status_code < 300:
+            logger.info(f"Webhook sent: {event}")
+        else:
+            logger.warning(f"Webhook failed: {event} → {response.status_code}")
+
+    except Exception as e:
+        # Webhook başarısızlığı hiçbir zaman send job'u çökertmez (K6)
+        logger.warning(f"Webhook error ({event}): {e}")
+
+
 BOLGE_ORDER = [
     "Türkiye", "E-Ticaret", "Amerika", "İngiltere", "Avrupa Birliği",
     "Çin", "Rusya", "Tayland", "BAE/MENA",
@@ -120,6 +161,14 @@ async def send_digest_to_subscribers(job_id: int, edition_issue: int):
 
         logger.info(f"Send job {job_id} completed: {sent} sent, {failed} failed")
 
+        # Webhook bildirimi (Dalga H — H2)
+        _send_webhook_notification("send.completed", {
+            "job_id": job_id,
+            "edition_issue": edition_issue,
+            "sent": sent,
+            "failed": failed
+        })
+
     except Exception as e:
         logger.exception(f"Send job {job_id} failed: {e}")
         with db_session() as conn:
@@ -137,7 +186,11 @@ def get_admin_settings() -> Dict[str, str]:
         'subject_template': 'Ki Business Daily — Sayı {issue} · {date_display}',
         'logo_url': 'https://daily.kibusiness.co/assets/logo.png',
         'header_text': 'Ki Business Daily',
-        'footer_note': 'Bu bülteni Ki Business Daily aboneliğiniz nedeniyle alıyorsunuz.'
+        'footer_note': 'Bu bülteni Ki Business Daily aboneliğiniz nedeniyle alıyorsunuz.',
+        # Dalga H — Entegrasyon ayarları
+        'webhook_url': '',
+        'notion_database_id': '',
+        'gsheets_spreadsheet_id': ''
     }
 
     try:
