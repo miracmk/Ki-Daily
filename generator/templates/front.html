@@ -11,7 +11,7 @@
   <span class="son-dakika-label">🔴 Son Dakika</span>
   <ul>
     {% for item in son_dakika %}
-    <li><a class="clip-link" href="/articles/{{ item.slug }}.html">{{ item.headline }}</a>{% if item.is_update %} <span class="son-dakika-tag">güncellendi</span>{% endif %}</li>
+    <li><a class="clip-link" href="/articles/{{ item.slug }}.html" data-slug="{{ item.slug }}" data-topic="{{ item.bolge or '' }}">{{ item.headline }}</a>{% if item.is_update %} <span class="son-dakika-tag">güncellendi</span>{% endif %}</li>
     {% endfor %}
   </ul>
 </div>
@@ -28,7 +28,7 @@
           {% if article.image_url %}
           <div class="lead-image"><img src="{{ article.image_url }}" alt="{{ article.headline }}" loading="lazy"></div>
           {% endif %}
-          <h2><a class="clip-link" href="/articles/{{ article.slug }}.html">{{ article.headline }}</a></h2>
+          <h2><a class="clip-link" href="/articles/{{ article.slug }}.html" data-slug="{{ article.slug }}" data-topic="{{ article.bolge or section.key }}">{{ article.headline }}</a></h2>
           {% if article.ozet and article.ozet != article.headline %}
           <p>{{ article.ozet }}
           {% if article.source_name %}<span class="source-tag"> — {{ article.source_name }}</span>{% endif %}
@@ -42,7 +42,7 @@
           {% if article.image_url %}
           <div class="brief-image"><img src="{{ article.image_url }}" alt="{{ article.headline }}" loading="lazy"></div>
           {% endif %}
-          <p class="brief-text"><a class="clip-link" href="/articles/{{ article.slug }}.html">{{ article.headline }}</a></p>
+          <p class="brief-text"><a class="clip-link" href="/articles/{{ article.slug }}.html" data-slug="{{ article.slug }}" data-topic="{{ article.bolge or section.key }}">{{ article.headline }}</a></p>
           {% if article.ozet and article.ozet != article.headline %}<p class="brief-ozet">{{ article.ozet }}</p>{% endif %}
           {% if article.source_name %}<p class="source-tag">{{ article.source_name }} · Sayfa {{ article.page }}</p>{% endif %}
         </article>

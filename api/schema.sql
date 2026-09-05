@@ -1,0 +1,142 @@
+-- Ki Daily Subscriber Management Schema
+-- Abone yönetim ve takip sistemi
+
+CREATE TABLE IF NOT EXISTS schema_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS subscribers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'unsubscribed', 'bounced')),
+  consent_text_version TEXT NOT NULL DEFAULT 'v1',
+  confirmed_at TEXT,
+  unsubscribed_at TEXT,
+  personalize INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS subscriber_preferences (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subscriber_id INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+  topic_type TEXT NOT NULL DEFAULT 'bolge',
+  topic_key TEXT NOT NULL,
+  interest_level TEXT NOT NULL CHECK (interest_level IN ('want', 'dont_want')),
+  source TEXT NOT NULL DEFAULT 'explicit' CHECK (source IN ('explicit', 'inferred')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (subscriber_id, topic_type, topic_key)
+);
+
+CREATE TABLE IF NOT EXISTS reading_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subscriber_id INTEGER REFERENCES subscribers(id) ON DELETE SET NULL,
+  edition_issue INTEGER,
+  article_slug TEXT,
+  topic_type TEXT NOT NULL DEFAULT 'bolge',
+  topic_key TEXT,
+  event_type TEXT NOT NULL CHECK (event_type IN ('email_open', 'email_click', 'web_view')),
+  channel TEXT NOT NULL DEFAULT 'email' CHECK (channel IN ('email', 'web')),
+  occurred_at TEXT NOT NULL DEFAULT (datetime('now')),
+  ip_hash TEXT,
+  user_agent TEXT
+);
+
+CREATE TABLE IF NOT EXISTS digest_optin_reviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subscriber_id INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+  edition_issue INTEGER,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected', 'expired')),
+  proposed_preferences TEXT,
+  accepted_preferences TEXT,
+  responded_at TEXT,
+  response_ip_hash TEXT,
+  response_user_agent TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  subscriber_id INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS used_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_nonce TEXT NOT NULL UNIQUE,
+  purpose TEXT NOT NULL,
+  subscriber_id INTEGER,
+  used_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS send_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  edition_issue INTEGER NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'in_progress', 'completed')),
+  total INTEGER NOT NULL DEFAULT 0,
+  sent INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS send_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL REFERENCES send_jobs(id) ON DELETE CASCADE,
+  subscriber_id INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+  edition_issue INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'failed', 'skipped')),
+  error_detail TEXT,
+  sent_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (job_id, subscriber_id)
+);
+
+-- Admin Settings (Dalga E/10 — E-posta Ayarları)
+CREATE TABLE IF NOT EXISTS admin_settings (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+INSERT OR IGNORE INTO admin_settings(key,value) VALUES
+  ('subject_template', 'Ki Business Daily — Sayı {issue} · {date_display}'),
+  ('logo_url',         'https://daily.kibusiness.co/assets/logo.png'),
+  ('header_text',      'Ki Business Daily'),
+  ('footer_note',      'Bu bülteni Ki Business Daily aboneliğiniz nedeniyle alıyorsunuz.');
+
+-- Engagement Events (Dalga E/11 — Scroll/Dwell Takibi)
+CREATE TABLE IF NOT EXISTS engagement_events (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  subscriber_id  INTEGER REFERENCES subscribers(id) ON DELETE SET NULL,
+  edition_issue  INTEGER,
+  article_slug   TEXT,
+  topic_type     TEXT NOT NULL DEFAULT 'bolge',
+  topic_key      TEXT,
+  metric         TEXT NOT NULL CHECK (metric IN ('scroll_depth','dwell_time')),
+  value_num      INTEGER NOT NULL,
+  channel        TEXT NOT NULL DEFAULT 'web' CHECK (channel IN ('email','web')),
+  occurred_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  ip_hash        TEXT,
+  user_agent     TEXT
+);
+
+-- Indices
+CREATE INDEX IF NOT EXISTS idx_subscribers_email ON subscribers(email);
+CREATE INDEX IF NOT EXISTS idx_subscribers_status ON subscribers(status);
+CREATE INDEX IF NOT EXISTS idx_subscriber_preferences_sub ON subscriber_preferences(subscriber_id);
+CREATE INDEX IF NOT EXISTS idx_reading_events_sub_time ON reading_events(subscriber_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_reading_events_topic ON reading_events(topic_key);
+CREATE INDEX IF NOT EXISTS idx_digest_reviews_sub ON digest_optin_reviews(subscriber_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_sub ON sessions(subscriber_id);
+CREATE INDEX IF NOT EXISTS idx_send_jobs_issue ON send_jobs(edition_issue);
+CREATE INDEX IF NOT EXISTS idx_send_log_job ON send_log(job_id);
+CREATE INDEX IF NOT EXISTS idx_send_log_sub ON send_log(subscriber_id);
+CREATE INDEX IF NOT EXISTS idx_engagement_sub_time ON engagement_events(subscriber_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_engagement_topic ON engagement_events(topic_key, metric);

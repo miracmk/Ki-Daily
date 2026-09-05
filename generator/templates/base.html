@@ -234,6 +234,7 @@
     <div class="tagline">Türkiye gündemi · E-ticaret hukuku · Girişim ekosistemi — her gün, yapay zekâ ile derlenir.</div>
     <div class="dateline">
       {% block dateline %}<span>&nbsp;</span><span>&nbsp;</span>{% endblock %}
+      <span id="account-link-placeholder" style="display:none"><a href="/hesap" id="account-link">Hesabım</a></span>
     </div>
   </div>
 </header>
@@ -268,6 +269,12 @@
         <input type="email" name="email" placeholder="eposta@adresin.com" required>
         <button type="submit">Abone Ol</button>
       </form>
+      <div style="font-size:12px;margin-top:8px;color:var(--muted)">
+        <label style="display:flex;gap:6px;align-items:flex-start">
+          <input type="checkbox" name="consent" required style="margin-top:2px">
+          <span>Bültene abone olmak için e-posta adresimi saklanmasına ve haber gönderilmesine izin veriyorum. Bkz. <a href="/privacy" style="color:inherit">gizlilik politikası</a>.</span>
+        </label>
+      </div>
       <div class="msg" id="ki-daily-subscribe-msg"></div>
     </div>
     <p class="fine-print">
@@ -291,6 +298,8 @@
         e.preventDefault();
         frame.src = a.getAttribute('href') + '?embed=1';
         modal.showModal();
+        // Track click via beacon (Dalga B)
+        navigator.sendBeacon('/app-api/t?web=1');
       });
     });
     function closeModal(){ modal.close(); frame.src = 'about:blank'; }
@@ -305,15 +314,19 @@
   if(!form) return;
   form.addEventListener('submit', function(e){
     e.preventDefault();
+    if (!form.consent.checked) {
+      msg.textContent = 'Lütfen rıza verin.';
+      return;
+    }
     var email = form.email.value.trim();
     msg.textContent = 'Gönderiliyor…';
-    fetch('https://n8n.kibusiness.co/webhook/ki-daily-subscribe', {
+    fetch('https://daily.kibusiness.co/app-api/subscribe', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({email: email})
     }).then(function(r){
       if(r.ok){
-        msg.textContent = 'Teşekkürler! Abone oldun.';
+        msg.textContent = 'Teşekkürler! Abone oldun. E-postana gelen onay linkine tıkla.';
         form.reset();
       } else {
         msg.textContent = 'Bir şeyler ters gitti, tekrar dener misin?';
@@ -321,6 +334,24 @@
     }).catch(function(){
       msg.textContent = 'Bağlantı hatası, tekrar dener misin?';
     });
+  });
+})();
+(function(){
+  // Progressive enhancement: Hesabım linki (Dalga C)
+  // JS off veya hata varsa gizli kalır — site bozulmaz
+  var placeholder = document.getElementById('account-link-placeholder');
+  if (!placeholder) return;
+
+  fetch('https://daily.kibusiness.co/app-api/me', {
+    method: 'GET',
+    credentials: 'include'
+  }).then(function(r){
+    if (r.status === 200) {
+      // Session var, linki göster
+      placeholder.style.display = 'inline';
+    }
+  }).catch(function(){
+    // Hata varsa gizli kalır
   });
 })();
 (function(){
@@ -362,5 +393,106 @@
   });
 })();
 </script>
+
+<!-- Scroll-depth / Dwell-time tracking (Dalga E/11) -->
+<script>
+(function() {
+  'use strict';
+
+  // Configuration
+  var SITE_BASE = 'https://daily.kibusiness.co';
+  var MAX_SCROLL_DEPTH = 0;
+  var DWELL_START = Date.now();
+  var BEACON_SENT = false;
+
+  // Get article slug/issue from page (if available)
+  var articleSlug = null;
+  var articleTopic = null;
+  var editionIssue = null;
+
+  // Try to extract from window object or data attributes
+  if (window.articleSlug) articleSlug = window.articleSlug;
+  if (window.articleTopic) articleTopic = window.articleTopic;
+  if (window.editionIssue) editionIssue = window.editionIssue;
+
+  // Scroll depth tracking
+  function calculateScrollDepth() {
+    var windowHeight = window.innerHeight;
+    var documentHeight = document.documentElement.scrollHeight;
+    var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+
+    if (documentHeight <= windowHeight) return 100; // Page fits in viewport
+
+    var scrolled = scrollTop + windowHeight;
+    var depth = Math.round((scrolled / documentHeight) * 100);
+    return Math.min(depth, 100);
+  }
+
+  // Send beacon to server
+  function sendBeacon(metric, value) {
+    if (BEACON_SENT) return;
+    BEACON_SENT = true;
+
+    var payload = {
+      metric: metric,
+      value: value,
+      issue: editionIssue,
+      slug: articleSlug,
+      topic: articleTopic
+    };
+
+    if (navigator.sendBeacon) {
+      // Preferred: sendBeacon doesn't block navigation
+      navigator.sendBeacon(
+        SITE_BASE + '/app-api/e',
+        new Blob([JSON.stringify(payload)], { type: 'application/json' })
+      );
+    } else {
+      // Fallback: fetch with keepalive
+      fetch(SITE_BASE + '/app-api/e', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true
+      }).catch(function(e) { console.debug('Engagement beacon failed:', e); });
+    }
+  }
+
+  // Track scroll depth on scroll
+  window.addEventListener('scroll', function() {
+    var currentDepth = calculateScrollDepth();
+    if (currentDepth > MAX_SCROLL_DEPTH) {
+      MAX_SCROLL_DEPTH = currentDepth;
+    }
+  }, false);
+
+  // Send dwell time on page unload
+  window.addEventListener('beforeunload', function() {
+    var dwellTime = Date.now() - DWELL_START;
+    if (dwellTime > 1000) { // Only if spent > 1 second
+      sendBeacon('dwell_time', dwellTime);
+    }
+  }, false);
+
+  // Also send on visibility change (user tabs away)
+  document.addEventListener('visibilitychange', function() {
+    if (document.hidden) {
+      var dwellTime = Date.now() - DWELL_START;
+      if (dwellTime > 1000) {
+        sendBeacon('dwell_time', dwellTime);
+      }
+    }
+  }, false);
+
+  // Send scroll depth periodically (every 30s)
+  setInterval(function() {
+    if (MAX_SCROLL_DEPTH > 0) {
+      sendBeacon('scroll_depth', MAX_SCROLL_DEPTH);
+      BEACON_SENT = false; // Reset for next period
+    }
+  }, 30000);
+})();
+</script>
+
 </body>
 </html>

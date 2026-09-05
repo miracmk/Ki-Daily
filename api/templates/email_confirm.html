@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ki Business Daily — Aboneliğini Onayla</title>
+</head>
+<body style="font-family: Arial, sans-serif; background: #f5f5f5; padding: 20px;">
+    <div style="max-width: 600px; margin: 0 auto; background: white; padding: 30px; border-radius: 8px;">
+        <h2 style="color: #333;">Ki Business Daily Aboneliğini Onayla</h2>
+
+        <p style="color: #666; line-height: 1.6;">
+            Merhaba,
+        </p>
+
+        <p style="color: #666; line-height: 1.6;">
+            Ki Business Daily bültenine abone oldunuz. Aboneliğinizi onaylamak için aşağıdaki linke tıklayın:
+        </p>
+
+        <div style="margin: 30px 0; text-align: center;">
+            <a href="{{ confirm_url }}" style="
+                background: #0066cc;
+                color: white;
+                padding: 12px 30px;
+                text-decoration: none;
+                border-radius: 4px;
+                display: inline-block;
+                font-weight: bold;
+            ">Aboneliği Onayla</a>
+        </div>
+
+        <p style="color: #666; line-height: 1.6;">
+            Veya aşağıdaki linki tarayıcınıza kopyalayın:
+        </p>
+
+        <p style="color: #999; font-size: 12px; word-break: break-all;">
+            {{ confirm_url }}
+        </p>
+
+        <p style="color: #666; line-height: 1.6;">
+            Bu link 3 gün geçerlidir.
+        </p>
+
+        <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
+
+        <p style="color: #999; font-size: 12px; line-height: 1.6;">
+            Eğer bu e-postayı hatalı aldıysanız veya abone olmak istemiyorsanız,
+            <a href="{{ unsub_url }}" style="color: #0066cc;">buraya tıklayın</a>.
+        </p>
+    </div>
+</body>
+</html>

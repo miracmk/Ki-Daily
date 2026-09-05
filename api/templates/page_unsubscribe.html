@@ -1,0 +1,14 @@
+{% extends "page_layout.html" %}
+
+{% block content %}
+<h1>Bültenin Dışına Çık</h1>
+<p>Aşağıdaki formu göndererek Ki Business Daily bülteninden çıkabilirsiniz.</p>
+<form method="POST" style="margin-top: 30px;">
+    <p>
+        <strong>Bu işlem geri alınamaz.</strong>
+        Emin misiniz?
+    </p>
+    <button type="submit">Evet, Çıkış Yap</button>
+    <a href="/" style="margin-left: 20px; padding: 10px;">İptal</a>
+</form>
+{% endblock %}

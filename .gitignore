@@ -1,5 +1,6 @@
 .tokensave
 generator_backup_20260902/
+.render-staging/
 dist/
 generator/incoming/*.json
 generator/state/*.json
@@ -7,3 +8,9 @@ generator/state/*.log
 generator/__pycache__/
 __pycache__/
 *.pyc
+api/data/
+*.env
+api/**/__pycache__/
+*.db
+*.db-wal
+*.db-shm

@@ -12,6 +12,8 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+import notify
+
 ROOT = Path(__file__).resolve().parent
 CREDS_PATH = Path("/opt/credentials/notion.env")
 DATA_SOURCE_ID = "0a48d728-cf0a-437d-873e-6edb1eaba2e3"  # Yeni Ki Daily Haberler
@@ -298,8 +300,10 @@ def main():
 
     if not rows:
         print("[uyarı] Bugün için haber bulunamadı.")
+        record_empty(date_str, args.vardiya)     # <-- Düzeltme 3: Sayacı artır
         return
 
+    record_success(date_str, args.vardiya)       # <-- Düzeltme 3: Başarılı koşu sayacını sıfırla
     state = load_state()
     edition = build_edition(rows, state, args.vardiya)
 
@@ -314,9 +318,115 @@ def main():
             encoding="utf-8",
         )
         print(f"[tamam] Sayı {edition['issue']} ({edition['date']}) yayınlandı — {len(edition['sections'][0]['articles'])} haber.")
+        # Notify API about edition publication (Dalga B)
+        notify.notify_edition_published(edition)
     else:
         render_site(state)
         print("[bilgi] Edition zaten mevcut, site yeniden derlendi.")
+
+
+# === Düzeltme 3: Sessiz kesinti uyarısı ===
+
+def _empty_state_load() -> dict:
+    """consecutive_empty.json oku."""
+    empty_state_path = ROOT / "state" / "consecutive_empty.json"
+    if not empty_state_path.exists():
+        return {"streak": 0, "slots": [], "last_alert_streak": 0, "last_success_slot": None, "updated_at": None}
+    try:
+        return json.loads(empty_state_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {"streak": 0, "slots": [], "last_alert_streak": 0, "last_success_slot": None, "updated_at": None}
+
+
+def _empty_state_save(state: dict):
+    """consecutive_empty.json yaz."""
+    empty_state_path = ROOT / "state" / "consecutive_empty.json"
+    try:
+        empty_state_path.write_text(
+            json.dumps(state, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+
+
+def record_empty(date_str: str, vardiya: str):
+    """Boş koşu kayıt et. Slot temelli sayaç."""
+    try:
+        from alert_mail import send_alert
+
+        empty = _empty_state_load()
+        slot = f"{date_str}|{vardiya}"
+
+        # Aynı slot zaten sayıldı mı?
+        if slot in empty["slots"]:
+            # İkinci/üçüncü koşu, sayacı artırma
+            empty["updated_at"] = datetime.now().isoformat()
+        else:
+            # Yeni slot
+            empty["slots"].append(slot)
+            empty["slots"] = empty["slots"][-10:]  # Son 10 slot tut
+            empty["streak"] += 1
+            empty["updated_at"] = datetime.now().isoformat()
+
+        # Eşik aşıldı mı? (3 slot)
+        if empty["streak"] >= 3 and empty["streak"] > empty["last_alert_streak"]:
+            subject = f"haber akışı kesildi — {empty['streak']} ardışık vardiya"
+            body = f"""Ki Daily haber akışı kesintiye uğradı.
+
+Ardışık boş vardiya: {empty['streak']}
+Son başarılı: {empty.get('last_success_slot', 'Hiçbiri')}
+Kontrol noktaları:
+  - notion_sync.py cron'u çalışıyor mu?
+  - Notion data source erişilebilir mi? (0a48d728-...)
+  - Hermes pipeline çalışıyor mu? (/opt/ki-ecosystem/Ki-Aetheris)
+
+Son koşu: {datetime.now().isoformat()}
+"""
+            if send_alert(subject, body):
+                empty["last_alert_streak"] = empty["streak"]
+            print(f"[KRİTİK] Ki Daily: {empty['streak']} ardışık vardiyadır Notion'da yeni haber yok (son başarılı: {empty.get('last_success_slot', 'Hiçbiri')}).")
+        else:
+            print(f"[bilgi] Boş vardiya {empty['streak']}/{3} (eşik).")
+
+        _empty_state_save(empty)
+    except Exception:
+        # Sayaç hatası sync'i çökertemez
+        pass
+
+
+def record_success(date_str: str, vardiya: str):
+    """Başarılı koşu kayıt et. Sayacı sıfırla."""
+    try:
+        from alert_mail import send_alert
+
+        empty = _empty_state_load()
+        slot = f"{date_str}|{vardiya}"
+
+        was_failing = empty["streak"] >= 3
+
+        # Sayacı sıfırla
+        empty["streak"] = 0
+        empty["slots"] = []
+        empty["last_alert_streak"] = 0
+        empty["last_success_slot"] = slot
+        empty["updated_at"] = datetime.now().isoformat()
+
+        # Çıkıştan başarılıya dönüş
+        if was_failing:
+            subject = "haber akışı normale döndü"
+            body = f"""Ki Daily haber akışı normale döndü.
+
+Son başarılı koşu: {slot}
+Zaman: {datetime.now().isoformat()}
+"""
+            send_alert(subject, body)
+            print(f"[bilgi] Haber akışı normale döndü ({slot}).")
+
+        _empty_state_save(empty)
+    except Exception:
+        # Sayaç hatası sync'i çökertemez
+        pass
 
 
 if __name__ == "__main__":

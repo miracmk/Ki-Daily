@@ -1,0 +1,65 @@
+import logging
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+import uvicorn
+
+from .config import get_settings
+from .db import init_db
+from .routers import health, subs, send, track, auth, me, review, admin_dashboard, admin
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+# Initialize app
+app = FastAPI(
+    title="Ki Daily API",
+    description="Newsletter subscription and tracking API",
+    version="1.0.0"
+)
+
+# Add CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Initialize database on startup
+@app.on_event("startup")
+async def startup():
+    settings = get_settings()
+    logger.info(f"Starting Ki Daily API")
+    logger.info(f"Database: {settings.DB_PATH}")
+    logger.info(f"Site base: {settings.SITE_BASE}")
+
+    try:
+        init_db()
+        logger.info("Database initialized successfully")
+    except Exception as e:
+        logger.error(f"Failed to initialize database: {e}")
+        raise
+
+
+# Include routers
+app.include_router(health.router)
+app.include_router(subs.router)
+app.include_router(send.router)
+app.include_router(track.router)
+app.include_router(auth.router)
+app.include_router(me.router)
+app.include_router(review.router)
+app.include_router(admin_dashboard.router)
+app.include_router(admin.router)
+
+# Root endpoint
+@app.get("/")
+async def root():
+    """API root"""
+    return {"message": "Ki Daily API v1.0.0"}
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8000)

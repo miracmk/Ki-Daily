@@ -9,6 +9,32 @@ services:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./dist:/usr/share/nginx/html:ro
 
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: kidaily-api
+    restart: unless-stopped
+    networks:
+      - kidaily-net
+      - external_network
+    volumes:
+      - ./api/data:/app/data
+      - /opt/credentials/kidaily-api.env:/app/.env:ro
+      - /opt/credentials/kidaily-mail.env:/app/.env.mail:ro
+    env_file:
+      - /opt/credentials/kidaily-api.env
+      - /opt/credentials/kidaily-mail.env
+    environment:
+      - PYTHONUNBUFFERED=1
+    expose:
+      - "8000"
+    depends_on:
+      - website
+
 networks:
   kidaily-net:
     name: kidaily-net
+  external_network:
+    name: external_network
+    external: true

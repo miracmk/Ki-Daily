@@ -1,0 +1,197 @@
+import logging
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, EmailStr
+from jinja2 import Template
+import os
+
+from ..db import db_session
+from ..tokens import create_token, verify_token
+from ..mailer import send_email
+from ..config import get_settings
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+
+class SubscribeRequest(BaseModel):
+    email: str
+
+
+@router.post("/subscribe")
+async def subscribe(req: SubscribeRequest):
+    """
+    Subscribe to newsletter.
+
+    Returns 200 always (enumeration protection).
+    """
+    settings = get_settings()
+    email = req.email.lower().strip()
+    subscriber_id = None
+    token = None
+    unsub_token = None
+
+    try:
+        # Step 1: Create or update subscriber (might already be pending)
+        with db_session() as conn:
+            # Check if already exists
+            existing = conn.execute(
+                "SELECT id, status FROM subscribers WHERE email = ?",
+                (email,)
+            ).fetchone()
+
+            if existing:
+                # Already subscribed or pending
+                if existing['status'] in ['active', 'pending']:
+                    # Don't send another mail
+                    return {"ok": True}
+                elif existing['status'] == 'unsubscribed':
+                    # Reactivate
+                    conn.execute(
+                        "UPDATE subscribers SET status = ?, updated_at = datetime('now') WHERE id = ?",
+                        ('pending', existing['id'])
+                    )
+                    subscriber_id = existing['id']
+                else:
+                    return {"ok": True}
+            else:
+                # Create new subscriber
+                cursor = conn.execute(
+                    "INSERT INTO subscribers (email, status, consent_text_version) VALUES (?, ?, ?)",
+                    (email, 'pending', 'v1')
+                )
+                subscriber_id = cursor.lastrowid
+
+        # Step 2: Generate tokens (separate from DB session to avoid lock)
+        if subscriber_id:
+            try:
+                token = create_token(
+                    purpose='confirm',
+                    subscriber_id=subscriber_id,
+                    ttl_seconds=settings.TOKEN_TTL_CONFIRM
+                )
+
+                unsub_token = create_token(
+                    purpose='unsubscribe',
+                    subscriber_id=subscriber_id
+                )
+            except Exception as token_error:
+                logger.exception(f"Token creation error: {token_error}")
+                # Continue without tokens - mail will work but no validation
+
+        # Step 3: Send confirmation email
+        if subscriber_id and token:
+            confirm_url = f"{settings.SITE_BASE}/app-api/confirm/{token}"
+            unsub_url = f"{settings.SITE_BASE}/app-api/unsubscribe/{unsub_token}"
+
+            html_body = f"""
+            <h2>Ki Business Daily Aboneliğini Onayla</h2>
+            <p>Aşağıdaki linke tıklayarak aboneliğinizi onaylayın:</p>
+            <p><a href="{confirm_url}">Aboneliği Onayla</a></p>
+            <p>Bu link 3 gün geçerlidir.</p>
+            <p>---</p>
+            <p><small><a href="{unsub_url}">Bültenin dışına çık</a></small></p>
+            """
+
+            send_email(
+                recipient=email,
+                subject="Ki Business Daily — Aboneliğini Onayla",
+                html_body=html_body
+            )
+            logger.info(f"Confirm mail sent to {email}")
+
+    except Exception as e:
+        logger.exception(f"Subscription error for {email}: {e}")
+
+    # Always return 200 (even if mail failed)
+    return {"ok": True}
+
+
+@router.get("/confirm/{token}")
+async def confirm_subscription(token: str):
+    """
+    Confirm subscription via token.
+
+    Returns 400 if token invalid/replayed/expired.
+    """
+    result = verify_token(token, expected_purpose='confirm')
+
+    if not result:
+        # Invalid, replayed, or expired
+        raise HTTPException(status_code=400, detail="Invalid or expired token")
+
+    subscriber_id = result['subscriber_id']
+
+    try:
+        with db_session() as conn:
+            conn.execute(
+                "UPDATE subscribers SET status = ?, confirmed_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
+                ('active', subscriber_id)
+            )
+
+            # Load subscriber for response
+            sub = conn.execute(
+                "SELECT email FROM subscribers WHERE id = ?",
+                (subscriber_id,)
+            ).fetchone()
+
+            email = sub['email'] if sub else '?'
+
+        logger.info(f"Subscriber {subscriber_id} ({email}) confirmed")
+
+        # Return success page
+        return {
+            "status": "success",
+            "message": "Aboneliğiniz başarıyla onaylandı!"
+        }
+
+    except Exception as e:
+        logger.exception(f"Confirmation error: {e}")
+        raise HTTPException(status_code=500, detail="Error confirming subscription")
+
+
+@router.get("/unsubscribe/{token}")
+async def unsubscribe_get(token: str):
+    """
+    GET unsubscribe: show confirmation page
+    """
+    result = verify_token(token, expected_purpose='unsubscribe')
+
+    if not result:
+        raise HTTPException(status_code=400, detail="Invalid token")
+
+    html_body = """
+    <h2>Bültenin Dışına Çık</h2>
+    <p>Aşağıdaki formu göndererek bültenin dışına çıkabilirsiniz.</p>
+    <form method="POST">
+        <button type="submit">Çıkış Yap</button>
+    </form>
+    """
+
+    return {"status": "confirm", "html": html_body}
+
+
+@router.post("/unsubscribe/{token}")
+async def unsubscribe_post(token: str):
+    """
+    POST unsubscribe: actually unsubscribe
+    """
+    result = verify_token(token, expected_purpose='unsubscribe')
+
+    if not result:
+        raise HTTPException(status_code=400, detail="Invalid token")
+
+    subscriber_id = result['subscriber_id']
+
+    try:
+        with db_session() as conn:
+            conn.execute(
+                "UPDATE subscribers SET status = ?, unsubscribed_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
+                ('unsubscribed', subscriber_id)
+            )
+
+        logger.info(f"Subscriber {subscriber_id} unsubscribed")
+        return {"status": "success", "message": "Başarıyla çıkış yaptınız"}
+
+    except Exception as e:
+        logger.exception(f"Unsubscribe error: {e}")
+        raise HTTPException(status_code=500, detail="Error unsubscribing")

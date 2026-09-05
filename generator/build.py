@@ -26,6 +26,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
 import parser as brief_parser
+import notify
 
 ROOT = Path(__file__).resolve().parent
 APP_ROOT = ROOT.parent
@@ -34,14 +35,17 @@ LAST_RESULT_PATH = ROOT / "state" / "last_build_result.json"
 TEMPLATES_DIR = ROOT / "templates"
 STATIC_DIR = ROOT / "static"
 DIST_DIR = APP_ROOT / "dist"
+STAGING_DIR = APP_ROOT / ".render-staging"
 SITE_BASE = "https://daily.kibusiness.co"
 
 
-def copy_static():
-    """Logo/favicon/audio gibi değişmeyen dosyaları dist/static/'e kopyalar."""
+def copy_static(out_dir=None):
+    """Logo/favicon/audio gibi değişmeyen dosyaları <out_dir>/static/'e kopyalar."""
+    if out_dir is None:
+        out_dir = DIST_DIR
     if not STATIC_DIR.exists():
         return
-    dest = DIST_DIR / "static"
+    dest = out_dir / "static"
     dest.mkdir(parents=True, exist_ok=True)
     for src in STATIC_DIR.iterdir():
         if src.is_file():
@@ -49,7 +53,7 @@ def copy_static():
     for name in ("favicon.ico", "favicon.png", "apple-touch-icon.png"):
         src = STATIC_DIR / name
         if src.exists():
-            shutil.copy2(src, DIST_DIR / name)
+            shutil.copy2(src, out_dir / name)
 
 WEEKDAYS_TR = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
 MONTHS_TR = [
@@ -209,7 +213,8 @@ def build_edition(row: dict, state: dict):
     return edition
 
 
-def render_site(state: dict):
+def _render_into(state: dict, out_dir: Path):
+    """İnternal: state'i out_dir dizinine render et. out_dir zaten silinmiş olmalıdır."""
     env = Environment(
         loader=FileSystemLoader(str(TEMPLATES_DIR)),
         autoescape=True,
@@ -219,10 +224,10 @@ def render_site(state: dict):
     editions = state["editions"]
     editions_sorted = sorted(editions, key=lambda e: e["issue"])
 
-    DIST_DIR.mkdir(parents=True, exist_ok=True)
-    (DIST_DIR / "articles").mkdir(parents=True, exist_ok=True)
-    (DIST_DIR / "sayi").mkdir(parents=True, exist_ok=True)
-    copy_static()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "articles").mkdir(parents=True, exist_ok=True)
+    (out_dir / "sayi").mkdir(parents=True, exist_ok=True)
+    copy_static(out_dir)
 
     front_tpl = env.get_template("front.html")
     article_tpl = env.get_template("article.html")
@@ -239,9 +244,9 @@ def render_site(state: dict):
             edition=edition, prev_ed=prev_ed, next_ed=next_ed, is_latest=is_latest,
             son_dakika=son_dakika if is_latest else [],
         )
-        (DIST_DIR / "sayi" / f"{edition['issue']}.html").write_text(html_out, encoding="utf-8")
+        (out_dir / "sayi" / f"{edition['issue']}.html").write_text(html_out, encoding="utf-8")
         if is_latest:
-            (DIST_DIR / "index.html").write_text(html_out, encoding="utf-8")
+            (out_dir / "index.html").write_text(html_out, encoding="utf-8")
 
         for section in edition["sections"]:
             for art in section["articles"]:
@@ -249,17 +254,96 @@ def render_site(state: dict):
                     edition=edition, section=section, article=art,
                     prev_ed=prev_ed, next_ed=next_ed,
                 )
-                (DIST_DIR / "articles" / f"{art['slug']}.html").write_text(
+                (out_dir / "articles" / f"{art['slug']}.html").write_text(
                     art_html, encoding="utf-8"
                 )
 
     archive_html = archive_tpl.render(editions=list(reversed(editions_sorted)))
-    (DIST_DIR / "arsiv.html").write_text(archive_html, encoding="utf-8")
+    (out_dir / "arsiv.html").write_text(archive_html, encoding="utf-8")
 
-    write_json_api(editions_sorted)
-    write_rss(editions_sorted)
-    write_sitemap(editions_sorted)
-    write_robots_txt()
+    write_json_api(editions_sorted, out_dir)
+    write_rss(editions_sorted, out_dir=out_dir)
+    write_sitemap(editions_sorted, out_dir)
+    write_robots_txt(out_dir)
+
+
+def _verify_render(state: dict, out_dir: Path) -> list[str]:
+    """Render bütünlüğünü kontrol et. Eksik dosyaları liste olarak döner."""
+    problems = []
+
+    # Her edition için sayi HTML'i var mı?
+    for edition in state.get("editions", []):
+        issue_file = out_dir / "sayi" / f"{edition['issue']}.html"
+        if not issue_file.exists():
+            problems.append(f"sayi/{edition['issue']}.html eksik")
+        elif issue_file.stat().st_size == 0:
+            problems.append(f"sayi/{edition['issue']}.html boş")
+
+        # Her article slug'ı için HTML var mı?
+        for section in edition.get("sections", []):
+            for article in section.get("articles", []):
+                slug = article.get("slug")
+                if slug:
+                    article_file = out_dir / "articles" / f"{slug}.html"
+                    if not article_file.exists():
+                        problems.append(f"articles/{slug}.html eksik")
+                    elif article_file.stat().st_size == 0:
+                        problems.append(f"articles/{slug}.html boş")
+
+    # Kritik dosyalar var mı?
+    for filename in ["index.html", "arsiv.html", "feed.xml", "sitemap.xml", "robots.txt", "api/index.json", "api/latest.json"]:
+        file_path = out_dir / filename
+        if not file_path.exists():
+            problems.append(f"{filename} eksik")
+        elif file_path.stat().st_size == 0:
+            problems.append(f"{filename} boş")
+
+    return problems
+
+
+def _promote(staging_dir: Path, dist_dir: Path):
+    """Staging ağacını dist_dir içine terfi et. Dosya bazında os.replace ile."""
+    if not staging_dir.exists():
+        return
+
+    for staged_file in staging_dir.rglob("*"):
+        if staged_file.is_file():
+            # Staging içindeki dosya yolu
+            rel_path = staged_file.relative_to(staging_dir)
+            dest_file = dist_dir / rel_path
+            dest_file.parent.mkdir(parents=True, exist_ok=True)
+            # os.replace() dosya bazında atomiktir
+            import os
+            os.replace(str(staged_file), str(dest_file))
+
+
+def render_site(state: dict):
+    """Render staging'e yapıp doğrulayıp dist/'e terfi et."""
+    # 1. Staging dizinini temizle (varsa)
+    if STAGING_DIR.exists():
+        shutil.rmtree(STAGING_DIR)
+
+    try:
+        # 2. Staging'e render et
+        _render_into(state, STAGING_DIR)
+
+        # 3. Bütünlüğü doğrula
+        problems = _verify_render(state, STAGING_DIR)
+        if problems:
+            raise RuntimeError(f"Render doğrulaması başarısız: {problems}")
+
+        # 4. Staging'i dist/'e terfi et
+        _promote(STAGING_DIR, DIST_DIR)
+
+        # 5. Terfi başarılıysa staging'i temizle
+        if STAGING_DIR.exists():
+            try:
+                shutil.rmtree(STAGING_DIR)
+            except Exception:
+                pass
+    except Exception:
+        # Hata varsa staging'i teşhis için BIRAK, silme — istisnayı fırlat
+        raise
 
 
 def _edition_api_dict(edition):
@@ -288,8 +372,10 @@ def _edition_api_dict(edition):
     }
 
 
-def write_json_api(editions_sorted):
-    api_dir = DIST_DIR / "api"
+def write_json_api(editions_sorted, out_dir=None):
+    if out_dir is None:
+        out_dir = DIST_DIR
+    api_dir = out_dir / "api"
     api_dir.mkdir(parents=True, exist_ok=True)
 
     for edition in editions_sorted:
@@ -318,7 +404,9 @@ def write_json_api(editions_sorted):
     )
 
 
-def write_rss(editions_sorted, max_items=60):
+def write_rss(editions_sorted, max_items=60, out_dir=None):
+    if out_dir is None:
+        out_dir = DIST_DIR
     items_xml = []
     for edition in reversed(editions_sorted):
         pub_dt = datetime.strptime(edition["date"], "%Y-%m-%d")
@@ -355,7 +443,7 @@ def write_rss(editions_sorted, max_items=60):
 </channel>
 </rss>
 """
-    (DIST_DIR / "feed.xml").write_text(rss, encoding="utf-8")
+    (out_dir / "feed.xml").write_text(rss, encoding="utf-8")
 
 
 def compute_son_dakika(editions_sorted, limit=5):
@@ -377,9 +465,11 @@ def compute_son_dakika(editions_sorted, limit=5):
     return flat[:limit]
 
 
-def write_sitemap(editions_sorted):
+def write_sitemap(editions_sorted, out_dir=None):
     """SEO/GEO: arama motorlarının ve AI crawler'ların tüm sayı ve makale
     URL'lerini keşfetmesi için sitemap.xml üretir."""
+    if out_dir is None:
+        out_dir = DIST_DIR
     latest_date = editions_sorted[-1]["date"] if editions_sorted else datetime.now().strftime("%Y-%m-%d")
     urls = [(f"{SITE_BASE}/", latest_date), (f"{SITE_BASE}/arsiv.html", latest_date)]
     for edition in editions_sorted:
@@ -399,18 +489,20 @@ def write_sitemap(editions_sorted):
 {entries}
 </urlset>
 """
-    (DIST_DIR / "sitemap.xml").write_text(sitemap, encoding="utf-8")
+    (out_dir / "sitemap.xml").write_text(sitemap, encoding="utf-8")
 
 
-def write_robots_txt():
+def write_robots_txt(out_dir=None):
     """SEO/GEO: arama motoru ve AI crawler'lara (GPTBot, ClaudeBot,
     PerplexityBot dahil) siteyi taramaları için açık izin verir."""
+    if out_dir is None:
+        out_dir = DIST_DIR
     robots = f"""User-agent: *
 Allow: /
 
 Sitemap: {SITE_BASE}/sitemap.xml
 """
-    (DIST_DIR / "robots.txt").write_text(robots, encoding="utf-8")
+    (out_dir / "robots.txt").write_text(robots, encoding="utf-8")
 
 
 def main():
@@ -443,14 +535,30 @@ def main():
         render_site(state)
         return
 
+    # --force ile yeniden derleme: YENİ sayı açma, mevcut sayıyı yerinde güncelle.
+    # build_edition*() fonksiyonları girdideki "sayi" alanına bakar (forced_issue);
+    # bunu doldurarak aynı issue numarasına yeniden render ettiriyoruz.
+    replaced_existing = None
+    if existing and force:
+        row["sayi"] = existing["issue"]
+        replaced_existing = existing
+        # Aksi halde build_edition*() sonunda state["editions"].append(edition)
+        # aynı issue'yu ikinci kez ekler ve arşivde çift satır oluşur.
+        state["editions"].remove(existing)
+
     # Yeni format mı eski format mı?
     if "articles" in row and isinstance(row["articles"], list):
         edition = build_edition_from_haberler(row, state)
     else:
         edition = build_edition(row, state)
 
-    save_state(state)
-    render_site(state)
+    # Yeni derleme başarısız olduysa (boş/işlenemez haber listesi) eski sayıyı
+    # kaybetmeyelim — çıkardığımız kaydı geri koy.
+    if edition is None and replaced_existing is not None:
+        state["editions"].append(replaced_existing)
+
+    render_site(state)   # ← Render başarılı olmalı; başarısız olursa RuntimeError fırlat
+    save_state(state)    # ← Render başarılıysa sonra state yazma
     if edition:
         LAST_RESULT_PATH.write_text(
             json.dumps(
@@ -461,6 +569,8 @@ def main():
             encoding="utf-8",
         )
         print(f"[tamam] Sayı {edition['issue']} ({edition['date']}) yayınlandı.")
+        # Notify API about edition publication (Dalga B)
+        notify.notify_edition_published(edition)
 
 
 if __name__ == "__main__":
