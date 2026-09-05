@@ -19,16 +19,20 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 BOLGE_ORDER = [
-    "Türkiye",
-    "Rusya",
-    "Avrupa",
-    "Orta Doğu",
-    "Asya",
-    "Amerika",
-    "Afrika",
-    "Okyanusya",
-    "Genel"
+    "Türkiye", "E-Ticaret", "Amerika", "İngiltere", "Avrupa Birliği",
+    "Çin", "Rusya", "Tayland", "BAE/MENA",
 ]
+BOLGE_LABELS = {
+    "Türkiye": "🇹🇷 Türkiye",
+    "E-Ticaret": "🛒 E-Ticaret",
+    "Amerika": "🇺🇸 Amerika",
+    "İngiltere": "🇬🇧 İngiltere",
+    "Avrupa Birliği": "🇪🇺 Avrupa Birliği",
+    "Çin": "🇨🇳 Çin",
+    "Rusya": "🇷🇺 Rusya",
+    "Tayland": "🇹🇭 Tayland",
+    "BAE/MENA": "🇦🇪 BAE / MENA",
+}
 
 
 class EditionPublishedRequest(BaseModel):
@@ -181,25 +185,36 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
     except Exception as e:
         logger.warning(f"Error loading preferences for subscriber {subscriber_id}: {e}")
 
-    # Order sections by BOLGE_ORDER
-    sections = edition_data.get("sections", [])
+    # ÖNEMLİ: /api/{issue}.json (build.py:_edition_api_dict) düz bir "articles"
+    # listesi döndürür, "sections" DEĞİL — burada o düz listeden bölge bazlı
+    # section'lar biz kuruyoruz. (Önceki kod "sections" anahtarını okumaya
+    # çalışıyordu, hep boş dönüyordu; digest e-postaları haber içermiyordu.)
+    flat_articles = edition_data.get("articles", [])
+    articles_by_bolge: Dict[str, List[dict]] = {}
+    for art in flat_articles:
+        bolge = art.get("bolge") or "Diğer"
+        articles_by_bolge.setdefault(bolge, []).append(art)
+
     sections_sorted = []
+    seen_bolge = set()
 
     for bolge in BOLGE_ORDER:
-        for section in sections:
-            if section.get("key") == bolge.lower():
-                # dont_want topic'i çıkar
-                if bolge not in dont_want_topics:
-                    sections_sorted.append(section)
-                break
+        if bolge in articles_by_bolge and bolge not in dont_want_topics:
+            sections_sorted.append({
+                "key": bolge,
+                "label": BOLGE_LABELS.get(bolge, bolge),
+                "articles": articles_by_bolge[bolge],
+            })
+        seen_bolge.add(bolge)
 
-    # Add any remaining sections not in BOLGE_ORDER (dont_want'ı çıkar)
-    section_keys = {s.get("key") for s in sections_sorted}
-    for section in sections:
-        if section.get("key") not in section_keys:
-            section_label = section.get("label", section.get("key", ""))
-            if section_label not in dont_want_topics:
-                sections_sorted.append(section)
+    # BOLGE_ORDER'da olmayan bölgeler (dont_want'ı çıkar) — düşürülmesinler
+    for bolge, arts in articles_by_bolge.items():
+        if bolge not in seen_bolge and bolge not in dont_want_topics:
+            sections_sorted.append({
+                "key": bolge,
+                "label": BOLGE_LABELS.get(bolge, bolge),
+                "articles": arts,
+            })
 
     # Create tracking token (multi-use token for tracking clicks and opens)
     track_token = None

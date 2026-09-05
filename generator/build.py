@@ -360,6 +360,7 @@ def _edition_api_dict(edition):
                 "bolge": art.get("bolge"),
                 "section": section["label"],
                 "page": art["page"],
+                "slug": art["slug"],
                 "url": f"{SITE_BASE}/articles/{art['slug']}.html",
             })
     return {
