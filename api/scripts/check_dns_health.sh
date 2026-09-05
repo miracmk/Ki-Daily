@@ -68,12 +68,19 @@ check_mx() {
 
 check_ptr() {
   log "PTR kaydı kontrol ediliyor ($MAIL_DOMAIN)"
-  # mail.kibusiness.co için reverse DNS
-  if dig +short -x $MAIL_DOMAIN 2>/dev/null | grep -q "."; then
-    log "✓ PTR kaydı: OK"
+  # -x bir IP adresi bekler, domain adı DEĞİL — önce MAIL_DOMAIN'in A kaydını çöz,
+  # sonra o IP'nin PTR'ının MAIL_DOMAIN'e geri döndüğünü doğrula.
+  local mail_ip
+  mail_ip=$(dig +short "$MAIL_DOMAIN" A | head -1)
+  if [ -z "$mail_ip" ]; then
+    log "✗ PTR kaydı: $MAIL_DOMAIN için A kaydı bulunamadı"
+    return 1
+  fi
+  if dig +short -x "$mail_ip" 2>/dev/null | grep -qi "$MAIL_DOMAIN"; then
+    log "✓ PTR kaydı: OK ($mail_ip -> $MAIL_DOMAIN)"
     return 0
   else
-    log "✗ PTR kaydı: YOK (reverse DNS hatası veya yapılandırılmadı)"
+    log "✗ PTR kaydı: YOK veya uyuşmuyor ($mail_ip için reverse DNS $MAIL_DOMAIN vermiyor)"
     return 1
   fi
 }

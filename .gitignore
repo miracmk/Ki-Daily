@@ -14,3 +14,4 @@ api/**/__pycache__/
 *.db
 *.db-wal
 *.db-shm
+*.backup-*

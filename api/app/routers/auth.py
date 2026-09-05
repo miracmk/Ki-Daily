@@ -1,9 +1,11 @@
 """
 Magic-link authentication (Dalga C - Alt-bölüm 1)
 """
+import hashlib
 import logging
 import secrets
 import sqlite3
+import time
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Response, Cookie
 from pydantic import BaseModel, EmailStr
@@ -20,6 +22,80 @@ router = APIRouter()
 
 class LoginRequest(BaseModel):
     email: str
+
+
+class AdminLoginRequest(BaseModel):
+    password: str
+
+
+def _create_admin_session(conn, subscriber_id: int, is_admin: int) -> str:
+    """Mevcut magic-link callback'in kullandığıyla aynı session oluşturma mantığı."""
+    conn.execute("DELETE FROM sessions WHERE subscriber_id = ?", (subscriber_id,))
+    session_id = secrets.token_urlsafe(32)
+    expires_at = datetime.utcnow() + timedelta(days=180)
+    conn.execute(
+        "INSERT INTO sessions (id, subscriber_id, is_admin, expires_at) VALUES (?, ?, ?, ?)",
+        (session_id, subscriber_id, is_admin, expires_at.isoformat())
+    )
+    return session_id
+
+
+@router.post("/auth/admin-login")
+async def admin_login(req: AdminLoginRequest, response: Response):
+    """
+    Sabit admin şifresiyle giriş — magic-link'e alternatif, SADECE admin paneli için.
+    Abone/subscriber tarafındaki parola-yok kararını (K1) DEĞİŞTİRMEZ; bu ayrı,
+    tek bir sabit hesaba (KIDAILY_ADMIN_EMAIL) bağlı bir kısayoldur.
+    Şifre PBKDF2-HMAC-SHA256 (200000 iterasyon) ile hash'lenmiş olarak
+    /opt/credentials/kidaily-api.env'de tutulur, hiçbir yerde düz metin saklanmaz.
+    """
+    settings = get_settings()
+
+    # Timing attack'a karşı sabit gecikme
+    time.sleep(0.2)
+
+    if not settings.ADMIN_PASSWORD_HASH or not settings.ADMIN_PASSWORD_SALT or not settings.ADMIN_EMAIL:
+        raise HTTPException(status_code=503, detail="Admin şifre girişi yapılandırılmamış")
+
+    try:
+        salt_bytes = bytes.fromhex(settings.ADMIN_PASSWORD_SALT)
+        candidate_hash = hashlib.pbkdf2_hmac(
+            'sha256', req.password.encode(), salt_bytes, 200000
+        ).hex()
+    except Exception:
+        raise HTTPException(status_code=401, detail="Geçersiz giriş")
+
+    if not secrets.compare_digest(candidate_hash, settings.ADMIN_PASSWORD_HASH):
+        logger.warning("Admin password login failed (wrong password)")
+        raise HTTPException(status_code=401, detail="Geçersiz şifre")
+
+    try:
+        with db_session() as conn:
+            subscriber = conn.execute(
+                "SELECT id FROM subscribers WHERE email = ? AND status = 'active'",
+                (settings.ADMIN_EMAIL,)
+            ).fetchone()
+            if not subscriber:
+                logger.error("Admin email not found among active subscribers, cannot create admin session")
+                raise HTTPException(status_code=503, detail="Admin hesabı bulunamadı")
+
+            session_id = _create_admin_session(conn, subscriber['id'], is_admin=1)
+
+        response.set_cookie(
+            key="kid_sess",
+            value=session_id,
+            max_age=15552000,
+            httponly=True,
+            secure=True,
+            samesite="lax"
+        )
+        logger.info("Admin password login succeeded")
+        return {"ok": True}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception(f"Error in admin_login: {e}")
+        raise HTTPException(status_code=500, detail="Giriş işlemi başarısız")
 
 
 @router.post("/auth/login")

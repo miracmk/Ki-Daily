@@ -31,6 +31,8 @@ class Settings(BaseSettings):
 
     # Admin Configuration
     ADMIN_EMAIL: str = os.getenv('KIDAILY_ADMIN_EMAIL', '')
+    ADMIN_PASSWORD_SALT: str = os.getenv('KIDAILY_ADMIN_PASSWORD_SALT', '')
+    ADMIN_PASSWORD_HASH: str = os.getenv('KIDAILY_ADMIN_PASSWORD_HASH', '')
 
     # Bounce Configuration (Dalga D'de doldurulacak)
     BOUNCE_MAILBOX: str = os.getenv('KIDAILY_BOUNCE_MAILBOX', 'INBOX')
