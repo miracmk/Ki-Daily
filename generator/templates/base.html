@@ -62,6 +62,16 @@
   }
   .wrap{max-width:1040px;margin:0 auto;padding:0 18px}
 
+  .kid-login-fab{
+    position:fixed;left:16px;bottom:16px;z-index:500;
+    background:#0066cc;color:#fff;font-family:var(--font-sans);
+    font-size:13px;font-weight:600;text-decoration:none;
+    padding:10px 16px;border-radius:24px;
+    box-shadow:0 2px 8px rgba(0,0,0,.25);
+  }
+  .kid-login-fab:hover{background:#0052a3}
+  html.embedded .kid-login-fab{display:none}
+
   header.masthead{border-bottom:5px double var(--rule); padding:16px 0 8px}
   .masthead .top-rule{display:flex;justify-content:space-between;font-size:11px;
     letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
@@ -282,12 +292,14 @@
       © {{ edition.date[:4] if edition is defined else "2026" }} Ki Business Daily —
       içerik Ki-Aetheris tarafından derlenir, insan editör onayından geçmez.
     </p>
-    <p class="fine-print" style="text-align:left;margin-top:10px">
-      <a href="/hesap">Giriş Yap</a> — Ki Business Daily Aboneliği üyeleri için.
-      Newsletter aboneliği ve Ki Business Daily Aboneliği şu an tamamen ücretsizdir.
+    <p class="fine-print" style="margin-top:10px">
+      Ki Business Daily Aboneliği (kişiselleştirilmiş deneyim) için sol alttaki
+      <strong>Giriş Yap</strong> butonunu kullanabilirsin. Newsletter aboneliği ve
+      Ki Business Daily Aboneliği şu an tamamen ücretsizdir.
     </p>
   </div>
 </footer>
+<a href="/hesap" class="kid-login-fab">Giriş Yap</a>
 <script>
 (function(){
   if (new URLSearchParams(location.search).get('embed')) {
