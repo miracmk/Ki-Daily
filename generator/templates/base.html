@@ -295,16 +295,16 @@
             <input type="text" name="address" placeholder="Adres (isteğe bağlı)" maxlength="500" autocomplete="street-address">
           </div>
         </details>
+        <div style="font-size:12px;margin-top:8px;color:var(--muted)">
+          <label style="display:flex;gap:6px;align-items:flex-start">
+            <input type="checkbox" name="consent" required style="margin-top:2px">
+            <span>Bültene abone olmak için ad, soyad ve e-posta adresim (ile verdiysem telefon ve
+            adresim) saklanmasına ve bana haber gönderilmesine izin veriyorum. Bkz.
+            <a href="/privacy" style="color:inherit">gizlilik politikası</a>.</span>
+          </label>
+        </div>
         <button type="submit">Abone Ol</button>
       </form>
-      <div style="font-size:12px;margin-top:8px;color:var(--muted)">
-        <label style="display:flex;gap:6px;align-items:flex-start">
-          <input type="checkbox" name="consent" required style="margin-top:2px">
-          <span>Bültene abone olmak için ad, soyad ve e-posta adresim (ile verdiysem telefon ve
-          adresim) saklanmasına ve bana haber gönderilmesine izin veriyorum. Bkz.
-          <a href="/privacy" style="color:inherit">gizlilik politikası</a>.</span>
-        </label>
-      </div>
       <div class="msg" id="ki-daily-subscribe-msg"></div>
     </div>
     <p class="fine-print">
