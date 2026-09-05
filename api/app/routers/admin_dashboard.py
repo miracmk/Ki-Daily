@@ -117,11 +117,30 @@ def get_dashboard_data(conn) -> dict:
     else:
         data['bounce_rate_30d'] = 0.0
 
-    # Interest score by region (topic_key)
+    # Newsletter aboneliği (personalize=0) vs Ki Business Daily Aboneliği (personalize=1)
+    membership_counts = conn.execute("""
+        SELECT
+            SUM(CASE WHEN personalize = 1 THEN 1 ELSE 0 END) as kibd_members,
+            SUM(CASE WHEN personalize = 0 OR personalize IS NULL THEN 1 ELSE 0 END) as newsletter_only
+        FROM subscribers WHERE status = 'active'
+    """).fetchone()
+    data['kibd_members'] = membership_counts['kibd_members'] or 0
+    data['newsletter_only'] = membership_counts['newsletter_only'] or 0
+
+    # İlgi alanı (topic_type) dağılımı — bölge dışındaki taksonomiler (Dalga F'de
+    # şema hazırlığı yapıldı ama veri kaynağı henüz yok, bu yüzden genelde boş).
+    topic_type_counts = conn.execute("""
+        SELECT topic_type, COUNT(*) as cnt FROM subscriber_preferences GROUP BY topic_type
+    """).fetchall()
+    data['topic_type_counts'] = {row['topic_type']: row['cnt'] for row in topic_type_counts}
+
+    # Interest score by region (topic_key) — GERÇEK bölge taksonomisi
+    # (generator/build.py:BOLGE_ORDER ile aynı olmalı, önceki hatalı liste
+    # Türkiye/Rusya/Avrupa/Orta Doğu/... hiçbir gerçek veriyle eşleşmiyordu)
     # email_click=3, web_view=2, email_open=0
     regions = [
-        "Türkiye", "Rusya", "Avrupa", "Orta Doğu", "Asya",
-        "Amerika", "Afrika", "Okyanusya", "Genel"
+        "Türkiye", "E-Ticaret", "Amerika", "İngiltere", "Avrupa Birliği",
+        "Çin", "Rusya", "Tayland", "BAE/MENA",
     ]
 
     region_scores = {}
@@ -371,6 +390,18 @@ async def admin_dashboard(kid_sess: Optional[str] = Cookie(None)):
                         Aktif: {dashboard_data['active_subscribers']} |
                         Bekleme: {dashboard_data['pending_subscribers']}
                     </div>
+                </div>
+
+                <div class="card">
+                    <h3>Ki Business Daily Aboneliği</h3>
+                    <div class="metric">{dashboard_data['kibd_members']}</div>
+                    <div class="sub-metric">Kişiselleştirmeyi açan üye (personalize=1)</div>
+                </div>
+
+                <div class="card">
+                    <h3>Newsletter Aboneliği</h3>
+                    <div class="metric">{dashboard_data['newsletter_only']}</div>
+                    <div class="sub-metric">Sadece standart bülten (kişiselleştirme kapalı)</div>
                 </div>
 
                 <div class="card">
