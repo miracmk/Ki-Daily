@@ -38,6 +38,11 @@ DIST_DIR = APP_ROOT / "dist"
 STAGING_DIR = APP_ROOT / ".render-staging"
 SITE_BASE = "https://daily.kibusiness.co"
 
+# Owner talebi (2026-09-05, Fable haber-editörü analizinin öncelikli önerisi) —
+# anasayfa 300+ haberi tek sayfada gösteriyordu ("kalabalık" şikayeti). Bölüm
+# başına görünen haber sayısı sınırlanır, fazlası /sayi-bolge/ tam listesine gider.
+FRONT_PAGE_SECTION_LIMIT = 7
+
 
 def copy_static(out_dir=None):
     """Logo/favicon/audio gibi değişmeyen dosyaları <out_dir>/static/'e kopyalar."""
@@ -146,10 +151,12 @@ def build_edition_from_haberler(data: dict, state: dict):
         section_articles = []
         for art in group_articles:
             slug = f"sayi-{issue}-{slugify(art['headline'], 40)}"
+            words = len((art.get("detay") or art.get("ozet") or art.get("headline") or "").split())
             section_articles.append({
                 **art,
                 "page": page_counter,
                 "slug": slug,
+                "read_minutes": max(1, round(words / 200)),
             })
             page_counter += 1
         sections.append({
@@ -196,7 +203,11 @@ def build_edition(row: dict, state: dict):
         page = state["next_page"]
         state["next_page"] += 1
         slug = f"sayi-{issue}-{slugify(art['headline'], 40)}"
-        articles.append({**art, "page": page, "slug": slug})
+        words = len((art.get("detay") or art.get("ozet") or art.get("headline") or "").split())
+        articles.append({
+            **art, "page": page, "slug": slug,
+            "read_minutes": max(1, round(words / 200)),
+        })
 
     edition = {
         "issue": issue,
@@ -213,6 +224,35 @@ def build_edition(row: dict, state: dict):
     return edition
 
 
+EDITORIAL_OVERRIDES_PATH = APP_ROOT / "api" / "data" / "editorial_overrides.json"
+
+
+def load_editorial_overrides() -> dict:
+    """
+    D6 (madde 4, hafifletilmiş) — "Yayın sonrası editöryel gizleme" overlay.
+    API container'ı (`/app/data`) ve generator (host) aynı dizini paylaşıyor
+    (docker-compose `./api/data:/app/data` mount'u) — bu yüzden dosya okuma
+    best-effort ama gerçekten çalışan tek paylaşım kanalı. Hata durumunda
+    build ASLA kesilmez, boş sözlük döner.
+    """
+    try:
+        if EDITORIAL_OVERRIDES_PATH.exists():
+            return json.loads(EDITORIAL_OVERRIDES_PATH.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"[uyarı] editorial_overrides.json okunamadı: {e}")
+    return {}
+
+
+def _filtered_sections(sections, overrides):
+    """Gizlenen (action='hide') makaleleri bölüm listesinden çıkarır (boş kalan bölümler de düşer)."""
+    out = []
+    for sec in sections:
+        arts = [a for a in sec["articles"] if overrides.get(a["slug"], {}).get("action") != "hide"]
+        if arts:
+            out.append({**sec, "articles": arts})
+    return out
+
+
 def _render_into(state: dict, out_dir: Path):
     """İnternal: state'i out_dir dizinine render et. out_dir zaten silinmiş olmalıdır."""
     env = Environment(
@@ -221,8 +261,18 @@ def _render_into(state: dict, out_dir: Path):
         trim_blocks=True,
         lstrip_blocks=True,
     )
+    env.filters['slugify'] = slugify  # D7 — kaynak rozetini kaynak sayfasına bağlamak için
+    env.globals['FRONT_PAGE_SECTION_LIMIT'] = FRONT_PAGE_SECTION_LIMIT
     editions = state["editions"]
     editions_sorted = sorted(editions, key=lambda e: e["issue"])
+    overrides = load_editorial_overrides()
+    # Ön sayfa/arşiv/JSON/RSS/sitemap için gizlenmiş makaleler çıkarılmış görünüm.
+    # Makale HTML dosyaları YİNE DE üretilir (aşağıda orijinal `editions_sorted`
+    # ile) — silinmiş gibi 404 değil, "yayından kaldırıldı" gövdesiyle.
+    visible_editions_sorted = [
+        {**ed, "sections": _filtered_sections(ed["sections"], overrides)}
+        for ed in editions_sorted
+    ]
 
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "articles").mkdir(parents=True, exist_ok=True)
@@ -233,12 +283,25 @@ def _render_into(state: dict, out_dir: Path):
     article_tpl = env.get_template("article.html")
     archive_tpl = env.get_template("archive.html")
 
-    son_dakika = compute_son_dakika(editions_sorted)
+    son_dakika = compute_son_dakika(visible_editions_sorted)
 
-    for i, edition in enumerate(editions_sorted):
-        prev_ed = editions_sorted[i - 1] if i > 0 else None
-        next_ed = editions_sorted[i + 1] if i < len(editions_sorted) - 1 else None
-        is_latest = i == len(editions_sorted) - 1
+    # D0 — "Bunu da oku": bölge bazlı ilişkili makale havuzu (en yeni sayı önce,
+    # gizlenmiş makaleler önerilmesin diye visible_editions_sorted kullanılır)
+    related_pool = defaultdict(list)
+    for _ed in reversed(visible_editions_sorted):
+        for _sec in _ed.get("sections", []):
+            for _a in _sec.get("articles", []):
+                related_pool[_a.get("bolge") or "Genel"].append({
+                    "slug": _a["slug"],
+                    "headline": _a["headline"],
+                    "issue": _ed["issue"],
+                    "read_minutes": _a.get("read_minutes", 1),
+                })
+
+    for i, edition in enumerate(visible_editions_sorted):
+        prev_ed = visible_editions_sorted[i - 1] if i > 0 else None
+        next_ed = visible_editions_sorted[i + 1] if i < len(visible_editions_sorted) - 1 else None
+        is_latest = i == len(visible_editions_sorted) - 1
 
         html_out = front_tpl.render(
             edition=edition, prev_ed=prev_ed, next_ed=next_ed, is_latest=is_latest,
@@ -248,28 +311,45 @@ def _render_into(state: dict, out_dir: Path):
         if is_latest:
             (out_dir / "index.html").write_text(html_out, encoding="utf-8")
 
+    # Makale HTML dosyaları: ORİJİNAL (filtresiz) editions_sorted ile üretilir —
+    # gizlenen bir makale 404 olmaz, "yayından kaldırıldı" gövdesiyle render edilir.
+    for i, edition in enumerate(editions_sorted):
+        prev_ed = editions_sorted[i - 1] if i > 0 else None
+        next_ed = editions_sorted[i + 1] if i < len(editions_sorted) - 1 else None
         for section in edition["sections"]:
             for art in section["articles"]:
+                override = overrides.get(art["slug"])
+                related = [] if override else [
+                    r for r in related_pool.get(art.get("bolge") or "Genel", [])
+                    if r["slug"] != art["slug"]
+                ][:4]
                 art_html = article_tpl.render(
                     edition=edition, section=section, article=art,
-                    prev_ed=prev_ed, next_ed=next_ed,
+                    prev_ed=prev_ed, next_ed=next_ed, related=related, override=override,
                 )
                 (out_dir / "articles" / f"{art['slug']}.html").write_text(
                     art_html, encoding="utf-8"
                 )
 
-    archive_html = archive_tpl.render(editions=list(reversed(editions_sorted)))
+    archive_html = archive_tpl.render(editions=list(reversed(visible_editions_sorted)))
     (out_dir / "arsiv.html").write_text(archive_html, encoding="utf-8")
 
-    write_json_api(editions_sorted, out_dir)
-    write_rss(editions_sorted, out_dir=out_dir)
-    write_sitemap(editions_sorted, out_dir)
+    # D7 (madde 16b) — Kaynak arşiv sayfaları
+    write_source_pages(visible_editions_sorted, env, out_dir)
+
+    # Owner talebi (2026-09-05) — bölüm anasayfada FRONT_PAGE_SECTION_LIMIT ile
+    # kesildiğinde, tam listeye erişim için ayrı sayfa.
+    write_section_pages(visible_editions_sorted, env, out_dir)
+
+    write_json_api(visible_editions_sorted, out_dir)
+    write_rss(visible_editions_sorted, out_dir=out_dir)
+    write_sitemap(visible_editions_sorted, out_dir)
     write_robots_txt(out_dir)
 
     # Dalga G — Embed sayfası (referral paylaşımı için)
-    if editions_sorted:
+    if visible_editions_sorted:
         embed_tpl = env.get_template("embed.html")
-        latest = editions_sorted[-1]
+        latest = visible_editions_sorted[-1]
         # Seçili makaleleri al (ilk 2-3)
         sections = []
         for section in latest.get("sections", []):
@@ -374,6 +454,7 @@ def _edition_api_dict(edition):
                 "bolge": art.get("bolge"),
                 "section": section["label"],
                 "page": art["page"],
+                "sira": art.get("sira"),
                 "slug": art["slug"],
                 "url": f"{SITE_BASE}/articles/{art['slug']}.html",
             })
@@ -507,6 +588,48 @@ def write_sitemap(editions_sorted, out_dir=None):
     (out_dir / "sitemap.xml").write_text(sitemap, encoding="utf-8")
 
 
+def write_section_pages(editions_sorted, env, out_dir):
+    """Owner talebi (2026-09-05) — FRONT_PAGE_SECTION_LIMIT'i aşan bölümler için
+    tam liste sayfası: dist/sayi-bolge/<issue>-<section-key>.html."""
+    any_written = False
+    section_tpl = env.get_template("section.html")
+    for edition in editions_sorted:
+        for section in edition["sections"]:
+            if len(section["articles"]) <= FRONT_PAGE_SECTION_LIMIT:
+                continue
+            if not any_written:
+                (out_dir / "sayi-bolge").mkdir(parents=True, exist_ok=True)
+                any_written = True
+            html_out = section_tpl.render(edition=edition, section=section)
+            # section['key'] "bae/mena" gibi bir '/' içerebilir (BAE/MENA bölgesi) —
+            # dosya yolu için slugify ile ayıklanmalı.
+            file_key = slugify(section['key'])
+            (out_dir / "sayi-bolge" / f"{edition['issue']}-{file_key}.html").write_text(
+                html_out, encoding="utf-8"
+            )
+
+
+def write_source_pages(editions_sorted, env, out_dir):
+    """D7 (madde 16b) — Kaynak bazlı arşiv sayfaları: dist/kaynak/<slug>.html.
+    bolge_groups paterninin source_name için tekrarı."""
+    by_source = defaultdict(list)
+    for edition in editions_sorted:
+        for section in edition["sections"]:
+            for art in section["articles"]:
+                if art.get("source_name"):
+                    by_source[art["source_name"]].append({
+                        "slug": art["slug"], "headline": art["headline"], "issue": edition["issue"],
+                    })
+    if not by_source:
+        return
+    (out_dir / "kaynak").mkdir(parents=True, exist_ok=True)
+    source_tpl = env.get_template("source.html")
+    for source_name, articles in by_source.items():
+        slug = slugify(source_name, 60)
+        html_out = source_tpl.render(source_name=source_name, articles=list(reversed(articles)), source_slug=slug)
+        (out_dir / "kaynak" / f"{slug}.html").write_text(html_out, encoding="utf-8")
+
+
 def write_robots_txt(out_dir=None):
     """SEO/GEO: arama motoru ve AI crawler'lara (GPTBot, ClaudeBot,
     PerplexityBot dahil) siteyi taramaları için açık izin verir."""
@@ -586,6 +709,8 @@ def main():
         print(f"[tamam] Sayı {edition['issue']} ({edition['date']}) yayınlandı.")
         # Notify API about edition publication (Dalga B)
         notify.notify_edition_published(edition)
+        # D6 — Konu bazlı uyarı e-postası (best-effort, build'i asla kesmez)
+        notify.notify_topic_alert(edition)
 
 
 if __name__ == "__main__":

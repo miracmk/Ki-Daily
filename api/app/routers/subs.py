@@ -58,10 +58,10 @@ def _send_webhook_notification(event: str, data: dict) -> None:
         logger.warning(f"Webhook error ({event}): {e}")
 
 
-# §2 (PLAN_SYNC_VE_PROFIL.md): consent metni yeni veri kapsamını (isim/soyisim/telefon/adres)
-# içerdiği için YENİ abonelerde consent sürümü v2'ye çıkarılır. Mevcut v1 / legacy-n8n
-# abonelere RETROAKTİF UYGULANMAZ.
-CONSENT_TEXT_VERSION = 'v2'
+# Tek adım abonelik (2026-09-05, owner talebi): SADECE e-posta zorunlu, ad/soyad/telefon/
+# adres artık isteğe bağlı — toplanacaksa /hesap üzerinden abonelik sonrası tamamlanır.
+# Bu yüzden consent metni de sadeleşti (v3): sadece e-posta saklanacağını anlatıyor.
+CONSENT_TEXT_VERSION = 'v3'
 
 # Serbest metin alanları için üst sınırlar (DB'de CHECK yok — §2.1)
 MAX_NAME_LEN = 80
@@ -71,21 +71,13 @@ MAX_ADDRESS_LEN = 500
 
 class SubscribeRequest(BaseModel):
     email: str
-    first_name: str = Field(..., min_length=1, max_length=MAX_NAME_LEN)
-    last_name: str = Field(..., min_length=1, max_length=MAX_NAME_LEN)
+    first_name: Optional[str] = Field(None, max_length=MAX_NAME_LEN)
+    last_name: Optional[str] = Field(None, max_length=MAX_NAME_LEN)
     phone: Optional[str] = Field(None, max_length=MAX_PHONE_LEN)
     address: Optional[str] = Field(None, max_length=MAX_ADDRESS_LEN)
     ref: Optional[str] = None  # Referral nonce (Dalga G)
 
-    @field_validator('first_name', 'last_name')
-    @classmethod
-    def _strip_required(cls, v: str) -> str:
-        v = (v or '').strip()
-        if not v:
-            raise ValueError('boş olamaz')
-        return v
-
-    @field_validator('phone', 'address')
+    @field_validator('first_name', 'last_name', 'phone', 'address')
     @classmethod
     def _strip_optional(cls, v: Optional[str]) -> Optional[str]:
         if v is None:
@@ -95,117 +87,122 @@ class SubscribeRequest(BaseModel):
 
 
 @router.post("/subscribe")
-async def subscribe(req: SubscribeRequest):
+async def subscribe(req: SubscribeRequest, background_tasks: BackgroundTasks):
     """
-    Subscribe to newsletter.
+    Tek adım abonelik (2026-09-05, owner talebi): SADECE e-posta ile, çift onay
+    YOK — abone anında 'active' olur ve onay linki yerine doğrudan bülten
+    aboneliği hoş geldin e-postası (KBD'ye yükseltme CTA'lı) gönderilir.
 
     Returns 200 always (enumeration protection).
     """
     settings = get_settings()
     email = req.email.lower().strip()
     subscriber_id = None
-    token = None
-    unsub_token = None
 
     try:
-        # Step 1: Create or update subscriber (might already be pending)
         with db_session() as conn:
-            # Check if already exists
             existing = conn.execute(
                 "SELECT id, status FROM subscribers WHERE email = ?",
                 (email,)
             ).fetchone()
 
-            if existing:
-                # Already subscribed or pending
-                if existing['status'] in ['active', 'pending']:
-                    # Don't send another mail
-                    return {"ok": True}
-                elif existing['status'] == 'unsubscribed':
-                    # Reactivate (§2: form yeniden dolduruldu, profili tazele)
+            if existing and existing['status'] == 'active':
+                # Zaten aktif abone — tekrar mail gönderme, ama profil alanları
+                # verilmişse (ör. hesap.html'den değil, başka bir formdan geldiyse) güncelle.
+                if req.first_name or req.last_name or req.phone or req.address:
                     conn.execute(
-                        """UPDATE subscribers
-                              SET status = ?,
-                                  first_name = ?,
-                                  last_name = ?,
-                                  phone = COALESCE(?, phone),
-                                  address = COALESCE(?, address),
-                                  consent_text_version = ?,
-                                  updated_at = datetime('now')
-                            WHERE id = ?""",
-                        ('pending', req.first_name, req.last_name,
-                         req.phone, req.address, CONSENT_TEXT_VERSION, existing['id'])
+                        """UPDATE subscribers SET
+                               first_name = COALESCE(?, first_name),
+                               last_name = COALESCE(?, last_name),
+                               phone = COALESCE(?, phone),
+                               address = COALESCE(?, address),
+                               updated_at = datetime('now')
+                             WHERE id = ?""",
+                        (req.first_name, req.last_name, req.phone, req.address, existing['id'])
                     )
-                    subscriber_id = existing['id']
-                else:
-                    return {"ok": True}
+                return {"ok": True}
+            elif existing:
+                # pending (eski çift-onay kalıntısı) veya unsubscribed — anında aktive et
+                conn.execute(
+                    """UPDATE subscribers
+                          SET status = 'active',
+                              first_name = COALESCE(?, first_name),
+                              last_name = COALESCE(?, last_name),
+                              phone = COALESCE(?, phone),
+                              address = COALESCE(?, address),
+                              consent_text_version = ?,
+                              confirmed_at = datetime('now'),
+                              unsubscribed_at = NULL,
+                              updated_at = datetime('now')
+                        WHERE id = ?""",
+                    (req.first_name, req.last_name, req.phone, req.address,
+                     CONSENT_TEXT_VERSION, existing['id'])
+                )
+                subscriber_id = existing['id']
             else:
-                # Create new subscriber (§2: profil alanları)
                 cursor = conn.execute(
                     """INSERT INTO subscribers
                            (email, status, consent_text_version,
-                            first_name, last_name, phone, address)
-                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                    (email, 'pending', CONSENT_TEXT_VERSION,
-                     req.first_name, req.last_name, req.phone, req.address)
+                            first_name, last_name, phone, address, confirmed_at)
+                       VALUES (?, 'active', ?, ?, ?, ?, ?, datetime('now'))""",
+                    (email, CONSENT_TEXT_VERSION, req.first_name, req.last_name, req.phone, req.address)
                 )
                 subscriber_id = cursor.lastrowid
 
-        # Step 2: Generate tokens (separate from DB session to avoid lock)
-        if subscriber_id:
+        if not subscriber_id:
+            return {"ok": True}
+
+        # Referral dönüşümü (Dalga G) — artık confirm token'ı yok, ref doğrudan burada işlenir
+        if req.ref:
             try:
-                # Extra dict for referral tracking (Dalga G)
-                extra = {}
-                if req.ref:
-                    extra['ref'] = req.ref
+                with db_session() as conn:
+                    conn.execute("""
+                        UPDATE referral_clicks
+                           SET converted_subscriber_id = ?
+                         WHERE id = (
+                           SELECT rc.id FROM referral_clicks rc
+                             JOIN referral_links rl ON rl.id = rc.referral_link_id
+                            WHERE rl.token_nonce = ?
+                              AND rc.converted_subscriber_id IS NULL
+                            ORDER BY rc.clicked_at DESC
+                            LIMIT 1
+                         )
+                    """, (subscriber_id, req.ref))
+            except Exception as e:
+                logger.warning(f"Failed to link referral conversion: {e}")
 
-                token = create_token(
-                    purpose='confirm',
-                    subscriber_id=subscriber_id,
-                    ttl_seconds=settings.TOKEN_TTL_CONFIRM,
-                    extra=extra if extra else None
-                )
+        _send_webhook_notification("subscriber.activated", {
+            "subscriber_id": subscriber_id, "status": "active"
+        })
+        background_tasks.add_task(sync_subscriber_to_sheets, subscriber_id, "activated")
 
-                unsub_token = create_token(
-                    purpose='unsubscribe',
-                    subscriber_id=subscriber_id
-                )
-            except Exception as token_error:
-                logger.exception(f"Token creation error: {token_error}")
-                # Continue without tokens - mail will work but no validation
+        unsub_token = create_token(purpose='unsubscribe', subscriber_id=subscriber_id)
+        unsub_url = f"{settings.SITE_BASE}/app-api/unsubscribe/{unsub_token}"
+        account_url = f"{settings.SITE_BASE}/hesap"
+        greeting = _html.escape(req.first_name) if req.first_name else "Merhaba"
 
-        # Step 3: Send confirmation email
-        if subscriber_id and token:
-            confirm_url = f"{settings.SITE_BASE}/app-api/confirm/{token}"
-            unsub_url = f"{settings.SITE_BASE}/app-api/unsubscribe/{unsub_token}"
-            greeting_name = _html.escape(req.first_name)
+        html_body = f"""
+        <h2>{greeting}, Ki Business Daily Bültenine Hoş Geldin!</h2>
+        <p>Aboneliğin aktif — her gün en son ve en önemli haberler doğrudan gelen kutuna gelecek.</p>
+        <div style="background:#fdf3f0;border:1px solid #7a1f1f;border-radius:8px;padding:20px;margin:24px 0;text-align:center;">
+            <p style="margin:0 0 4px;font-weight:bold;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#7a1f1f;">Ki Business Daily Aboneliği</p>
+            <p style="margin:0 0 14px;font-size:15px;color:#332f28;">
+                Sadece ilgilendiğin bölge ve konulardaki haberleri gör, okuma alışkanlıklarını takip et,
+                profilini (ad soyad, telefon, adres, ilgi alanların) tamamla. Tamamen ücretsiz.
+            </p>
+            <a href="{account_url}" style="background:#7a1f1f;color:#fff;padding:12px 26px;border-radius:4px;
+               text-decoration:none;display:inline-block;font-weight:bold;">Ki Business Daily Abonesi Ol →</a>
+        </div>
+        <p>---</p>
+        <p><small><a href="{unsub_url}">Bültenden çık</a></small></p>
+        """
 
-            html_body = f"""
-            <h2>{greeting_name}, Newsletter Aboneliğini Onayla</h2>
-            <p>Aşağıdaki linke tıklayarak aboneliğinizi onaylayın:</p>
-            <p><a href="{confirm_url}">Aboneliği Onayla</a></p>
-            <p>Bu link 3 gün geçerlidir.</p>
-            <div style="background:#f0f6ff;border:1px solid #cfe0ff;border-radius:8px;padding:16px;margin:24px 0;">
-                <p style="margin:0 0 8px 0;">
-                    Newsletter aboneliği standart bir deneyim sunar. Onayladıktan sonra istersen
-                    <strong>Ki Business Daily Aboneliği</strong>'ne de geçebilirsin — sadece
-                    ilgilendiğin bölge ve konulardaki haberleri gördüğün, daha temiz ve hedef odaklı
-                    bir deneyim. Şu an bu da tamamen ücretsiz.
-                </p>
-                <p style="margin:0;">
-                    <a href="{settings.SITE_BASE}/hesap" style="background:#0066cc;color:#fff;padding:8px 16px;border-radius:4px;text-decoration:none;display:inline-block;">Kayıt Ol / Özelleştir</a>
-                </p>
-            </div>
-            <p>---</p>
-            <p><small><a href="{unsub_url}">Bültenin dışına çık</a></small></p>
-            """
-
-            send_email(
-                recipient=email,
-                subject="Ki Business Daily — Newsletter Aboneliğini Onayla",
-                html_body=html_body
-            )
-            logger.info(f"Confirm mail sent to {email}")
+        send_email(
+            recipient=email,
+            subject="Ki Business Daily — Bülten Aboneliğin Aktif",
+            html_body=html_body
+        )
+        logger.info(f"Tek adım abonelik e-postası gönderildi: {email} (subscriber {subscriber_id})")
 
     except Exception as e:
         logger.exception(f"Subscription error for {email}: {e}")

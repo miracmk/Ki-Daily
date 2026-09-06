@@ -17,11 +17,49 @@
 </div>
 {% endif %}
 
-{% set lead_done = namespace(value=false) %}
+{% if is_latest %}
+<div class="son-dakika" id="trending-widget" style="display:none">
+  <span class="son-dakika-label">📈 Bugün En Çok Okunanlar</span>
+  <ul id="trending-list"></ul>
+</div>
+<script>
+(function(){
+  fetch('https://daily.kibusiness.co/app-api/public/trending?limit=5', {credentials: 'omit'})
+    .then(function(r){ return r.ok ? r.json() : {items: []}; })
+    .then(function(data){
+      var items = data.items || [];
+      if (items.length === 0) return;
+      var widget = document.getElementById('trending-widget');
+      var list = document.getElementById('trending-list');
+      list.innerHTML = items.map(function(it, i){
+        return '<li><a class="clip-link" href="' + it.url + '" data-slug="' + it.article_slug + '">' +
+          (i + 1) + '. ' + it.article_slug.replace(/^sayi-\d+-/, '').replace(/-/g, ' ') + '</a></li>';
+      }).join('');
+      widget.style.display = 'block';
+    }).catch(function(){});
+})();
+</script>
+{% endif %}
+
+{% if edition.sections|length > 1 %}
+<nav class="bolge-nav" aria-label="Bölgeler arası hızlı geçiş">
+  {% for section in edition.sections %}
+  <a href="#bolge-{{ section.key }}">{{ section.label }} <span class="bolge-nav-count">{{ section.articles|length }}</span></a>
+  {% endfor %}
+</nav>
+{% endif %}
+
 {% for section in edition.sections %}
-  <h2 class="section-label">{{ section.label }}</h2>
+  {% set lead_done = namespace(value=false) %}
+  {% set total = section.articles|length %}
+  <div class="section-label-row">
+    <h2 class="section-label" id="bolge-{{ section.key }}">{{ section.label }}</h2>
+    {% if total > FRONT_PAGE_SECTION_LIMIT %}
+    <a class="section-see-all" href="/sayi-bolge/{{ edition.issue }}-{{ section.key | slugify }}.html">Tümünü gör ({{ total }}) →</a>
+    {% endif %}
+  </div>
   <div class="columns">
-    {% for article in section.articles %}
+    {% for article in section.articles[:FRONT_PAGE_SECTION_LIMIT] %}
       {% if not lead_done.value %}
         {% set lead_done.value = true %}
         <div class="lead">

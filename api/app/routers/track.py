@@ -12,10 +12,13 @@ from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 import urllib.parse
 
+from typing import Literal
+
 from ..config import get_settings
 from ..db import db_session
 from ..tokens import verify_token
 from ..privacy import ip_hash
+from ..reactions import REACTIONS
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -59,8 +62,20 @@ async def track_click(
     """
     settings = get_settings()
 
-    # Prepare redirect target (or fallback)
-    redirect_url = settings.SITE_BASE + "/"
+    # Validate slug format (prevent open redirects) — token durumundan bağımsız,
+    # yönlendirme hedefini belirlemeden ÖNCE yapılmalı.
+    if slug and not all(c.isalnum() or c in '-_' for c in slug):
+        logger.warning(f"Invalid slug format: {slug}")
+        slug = None
+
+    # Prepare redirect target: geçerli bir slug varsa makalenin kendisine,
+    # yoksa anasayfaya yönlendir. (Önceden burada her zaman anasayfaya
+    # gidiyordu — slug hiç kullanılmıyordu, bu yüzden e-postadaki her haber
+    # linki anasayfayı açıyordu.)
+    if slug:
+        redirect_url = f"{settings.SITE_BASE}/articles/{slug}.html"
+    else:
+        redirect_url = settings.SITE_BASE + "/"
 
     # Try to extract and verify token
     subscriber_id = None
@@ -75,11 +90,6 @@ async def track_click(
     # If we have subscriber_id and issue, record the event
     if subscriber_id is not None and issue is not None:
         try:
-            # Validate slug format (prevent open redirects)
-            if slug and not all(c.isalnum() or c in '-_' for c in slug):
-                logger.warning(f"Invalid slug format: {slug}")
-                slug = None
-
             # URL decode topic if provided
             topic_key = None
             if topic:
@@ -253,3 +263,67 @@ async def record_engagement(
 
     # Her zaman 204 (No Content) döner
     return Response(status_code=204)
+
+
+class ReactionRequest(BaseModel):
+    article_slug: str
+    edition_issue: Optional[int] = None
+    reaction: Literal["onemli", "ilginc", "katilmiyorum", "tesekkur"]
+
+
+@router.post("/reactions")
+async def post_reaction(req: ReactionRequest, request: Request):
+    """
+    D6 (madde 15) — Tepki butonu. Mevcut reading_events/engagement_events CHECK
+    constraint'lerine dokunmadan ayrı bir tabloya yazar. Aynı ziyaretçi (ip_hash)
+    aynı slug+reaction'ı tekrar gönderirse sessizce yutulur (UNIQUE + INSERT OR IGNORE).
+    Oturumlu kullanıcı için subscriber_id de kaydedilir ama unique anahtara girmez.
+    """
+    subscriber_id = None
+    try:
+        kid_sess = request.cookies.get('kid_sess', '')
+        if kid_sess:
+            with db_session() as conn:
+                session = conn.execute(
+                    "SELECT subscriber_id FROM sessions WHERE id = ? AND expires_at > datetime('now')",
+                    (kid_sess,)
+                ).fetchone()
+                if session:
+                    subscriber_id = session['subscriber_id']
+    except Exception:
+        pass
+
+    if not all(c.isalnum() or c in '-_' for c in req.article_slug):
+        return Response(status_code=204)  # geçersiz slug, sessizce yut
+
+    ip_hashed = ip_hash(get_client_ip(request))
+
+    try:
+        with db_session() as conn:
+            conn.execute(
+                """INSERT OR IGNORE INTO article_reactions
+                       (article_slug, edition_issue, reaction, subscriber_id, ip_hash)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (req.article_slug, req.edition_issue, req.reaction, subscriber_id, ip_hashed)
+            )
+    except Exception as e:
+        logger.exception(f"Error recording reaction: {e}")
+
+    return {"ok": True}
+
+
+@router.get("/reactions")
+async def get_reactions(article_slug: str):
+    """D6 — Bir makale için tepki sayıları."""
+    if not all(c.isalnum() or c in '-_' for c in article_slug):
+        return {"counts": {}}
+    try:
+        with db_session() as conn:
+            rows = conn.execute(
+                "SELECT reaction, COUNT(*) as cnt FROM article_reactions WHERE article_slug = ? GROUP BY reaction",
+                (article_slug,)
+            ).fetchall()
+        return {"counts": {r["reaction"]: r["cnt"] for r in rows}}
+    except Exception as e:
+        logger.exception(f"Error fetching reactions: {e}")
+        return {"counts": {}}

@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from ..config import get_settings
 from ..db import db_session
 from ..mailer import send_email
+from ..roles import normalize_role
 from ..tokens import create_token, verify_token
 
 logger = logging.getLogger(__name__)
@@ -28,14 +29,18 @@ class AdminLoginRequest(BaseModel):
     password: str
 
 
-def _create_admin_session(conn, subscriber_id: int, is_admin: int) -> str:
-    """Mevcut magic-link callback'in kullandığıyla aynı session oluşturma mantığı."""
+def _create_admin_session(conn, subscriber_id: int, is_admin: int, role: str = "admin") -> str:
+    """Mevcut magic-link callback'in kullandığıyla aynı session oluşturma mantığı.
+
+    D1: `role`, `is_admin` ile BİRLİKTE, aynı yerde yazılır — bu ikisinin senkron
+    kalmasını sağlayan TEK nokta burasıdır (bkz. api/app/roles.py).
+    """
     conn.execute("DELETE FROM sessions WHERE subscriber_id = ?", (subscriber_id,))
     session_id = secrets.token_urlsafe(32)
     expires_at = datetime.utcnow() + timedelta(days=180)
     conn.execute(
-        "INSERT INTO sessions (id, subscriber_id, is_admin, expires_at) VALUES (?, ?, ?, ?)",
-        (session_id, subscriber_id, is_admin, expires_at.isoformat())
+        "INSERT INTO sessions (id, subscriber_id, is_admin, role, expires_at) VALUES (?, ?, ?, ?, ?)",
+        (session_id, subscriber_id, is_admin, role, expires_at.isoformat())
     )
     return session_id
 
@@ -79,7 +84,14 @@ async def admin_login(req: AdminLoginRequest, response: Response):
                 logger.error("Admin email not found among active subscribers, cannot create admin session")
                 raise HTTPException(status_code=503, detail="Admin hesabı bulunamadı")
 
-            session_id = _create_admin_session(conn, subscriber['id'], is_admin=1)
+            # Bu endpoint yalnızca KIDAILY_ADMIN_EMAIL için çalışır (yukarıdaki
+            # sorgu zaten settings.ADMIN_EMAIL ile filtreliyor) — role='admin'
+            # olarak sabitle, backfill kaçırmışsa burada telafi edilsin.
+            conn.execute(
+                "UPDATE subscribers SET role='admin' WHERE id=? AND role!='admin'",
+                (subscriber['id'],)
+            )
+            session_id = _create_admin_session(conn, subscriber['id'], is_admin=1, role='admin')
 
         response.set_cookie(
             key="kid_sess",
@@ -210,7 +222,7 @@ async def auth_callback(token: str, response: Response):
         # Abone check
         with db_session() as conn:
             subscriber = conn.execute(
-                "SELECT id, email FROM subscribers WHERE id = ? AND status = 'active'",
+                "SELECT id, email, role FROM subscribers WHERE id = ? AND status = 'active'",
                 (subscriber_id,)
             ).fetchone()
 
@@ -227,15 +239,20 @@ async def auth_callback(token: str, response: Response):
             session_id = secrets.token_urlsafe(32)
             expires_at = datetime.utcnow() + timedelta(days=180)  # 180 gün
 
-            # Admin mı kontrol et
-            is_admin = 1 if subscriber['email'] == settings.ADMIN_EMAIL else 0
+            # D1: role subscribers.role'dan okunur; is_admin ondan TÜRETİLİR
+            # (tek kaynak: role). ADMIN_EMAIL eşleşmesi ek bir güvenlik ağı.
+            role = normalize_role(subscriber['role'])
+            if subscriber['email'] == settings.ADMIN_EMAIL and role != 'admin':
+                role = 'admin'
+                conn.execute("UPDATE subscribers SET role='admin' WHERE id=?", (subscriber_id,))
+            is_admin = 1 if role == 'admin' else 0
 
             conn.execute(
-                "INSERT INTO sessions (id, subscriber_id, is_admin, expires_at) VALUES (?, ?, ?, ?)",
-                (session_id, subscriber_id, is_admin, expires_at.isoformat())
+                "INSERT INTO sessions (id, subscriber_id, is_admin, role, expires_at) VALUES (?, ?, ?, ?, ?)",
+                (session_id, subscriber_id, is_admin, role, expires_at.isoformat())
             )
 
-            logger.info(f"Session created for subscriber {subscriber_id}, is_admin={is_admin}")
+            logger.info(f"Session created for subscriber {subscriber_id}, role={role}")
 
         # Session cookie set et
         response.set_cookie(

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ section.label }} — Sayı {{ edition.issue }} — Ki Business Daily{% endblock %}
+{% block dateline %}
+<span>{{ section.label }} — Sayı {{ edition.issue }}</span>
+<span>{{ section.articles|length }} haber</span>
+{% endblock %}
+{% block content %}
+<h2 class="section-label">{{ section.label }} — Tüm Haberler</h2>
+<div class="columns">
+  {% for article in section.articles %}
+    {% if loop.first %}
+      <div class="lead">
+        {% if article.image_url %}
+        <div class="lead-image"><img src="{{ article.image_url }}" alt="{{ article.headline }}" loading="lazy"></div>
+        {% endif %}
+        <h2><a class="clip-link" href="/articles/{{ article.slug }}.html" data-slug="{{ article.slug }}" data-topic="{{ article.bolge or section.key }}">{{ article.headline }}</a></h2>
+        {% if article.ozet and article.ozet != article.headline %}
+        <p>{{ article.ozet }}
+        {% if article.source_name %}<span class="source-tag"> — {{ article.source_name }}</span>{% endif %}
+        </p>
+        {% endif %}
+      </div>
+    {% else %}
+      <article class="brief">
+        <p class="brief-text"><a class="clip-link" href="/articles/{{ article.slug }}.html" data-slug="{{ article.slug }}" data-topic="{{ article.bolge or section.key }}">{{ article.headline }}</a></p>
+        {% if article.source_name %}<p class="source-tag">{{ article.source_name }} · Sayfa {{ article.page }}</p>{% endif %}
+      </article>
+    {% endif %}
+  {% endfor %}
+</div>
+<p style="margin-top:20px"><a href="/sayi/{{ edition.issue }}.html">&larr; Sayı {{ edition.issue }} Ön Sayfa</a></p>
+{% endblock %}

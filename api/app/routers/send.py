@@ -13,7 +13,9 @@ from jinja2 import Environment, FileSystemLoader
 from ..config import get_settings
 from ..db import db_session
 from ..mailer import send_email
+from ..roles import is_member, has_at_least, normalize_role, role_label as role_label_fn
 from ..tokens import create_token
+from ..day_themes import resolve_theme, sort_sections_by_theme
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -207,11 +209,14 @@ def get_admin_settings() -> Dict[str, str]:
     return defaults
 
 
-def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: int) -> str:
+def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: int, role_override: Optional[str] = None) -> str:
     """
     Render digest email HTML from edition JSON
     Personalize: subscriber'ın personalize flag'ı varsa, dont_want tercihlerini çıkar.
     Admin ayarlarını uygula (subject, logo, footer).
+
+    D5 (madde 9) — role_override verilirse DB'den rol OKUNMAZ, doğrudan bu rol
+    simüle edilir. Sadece admin/email-preview'daki "abone gözünden gör" için.
     """
     settings = get_settings()
     admin_settings = get_admin_settings()
@@ -220,17 +225,24 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
     dont_want_topics = set()
     is_ki_business_daily_member = False
     digest_mode = 'full'  # Default
+    subscriber_role = 'newsletter'  # D5 — role-aware bloklar için
+    if role_override:
+        subscriber_role = normalize_role(role_override)
+        is_ki_business_daily_member = is_member(subscriber_role)
     try:
         with db_session() as conn:
-            # Personalize flag'ı kontrol et (= Ki Business Daily Aboneliği'ne kayıtlı mı) + digest_mode (F3)
+            # D1: Üyelik durumu artık role'den okunur (personalize sadece KVKK
+            # kişiselleştirme rızası anlamına daralttı, bkz. roles.py).
             sub = conn.execute(
-                "SELECT personalize, digest_mode FROM subscribers WHERE id = ?",
+                "SELECT personalize, digest_mode, role FROM subscribers WHERE id = ?",
                 (subscriber_id,)
             ).fetchone()
 
             if sub:
+                if not role_override:
+                    subscriber_role = normalize_role(sub['role'])
+                    is_ki_business_daily_member = is_member(sub['role'])
                 if sub['personalize']:
-                    is_ki_business_daily_member = True
                     # dont_want tercihlerini al
                     prefs = conn.execute(
                         "SELECT topic_key FROM subscriber_preferences WHERE subscriber_id = ? AND interest_level = 'dont_want'",
@@ -273,6 +285,12 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
                 "label": BOLGE_LABELS.get(bolge, bolge),
                 "articles": arts,
             })
+
+    # Günlük tema: edition'ın YAYINLANDIĞI güne göre section/makale sırasını
+    # yeniden düzenler (asla eleme yapmaz). Tema bulunamazsa (None) sıralama
+    # değişmeden kalır — bkz. day_themes.py.
+    theme = resolve_theme(edition_data)
+    sections_sorted = sort_sections_by_theme(sections_sorted, theme)
 
     # F3: Summary mode — her bölümden yalnız öne çıkan 2 haber
     if digest_mode == 'ozet':
@@ -355,8 +373,17 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
         greeting = f"İyi günler. Bugün {bolge_count} bölgeden öne çıkan {total_article_count} haberi senin için seçtik."
     else:
         greeting = f"İyi günler. Bugün {bolge_count} bölgeden {total_article_count} haber var."
+    if theme:
+        greeting = f"{theme['emoji']} {theme['title']} — {greeting}"
 
-    preview_text = lead_article["headline"] if lead_article else header_text
+    theme_title = theme.get("title") if theme else None
+    theme_tagline = theme.get("tagline") if theme else None
+    theme_emoji = theme.get("emoji") if theme else None
+
+    if theme_title:
+        preview_text = f"{theme_title} · {lead_article['headline']}" if lead_article else f"{theme_title} · {header_text}"
+    else:
+        preview_text = lead_article["headline"] if lead_article else header_text
 
     env = Environment(
         loader=FileSystemLoader(str(Path(__file__).resolve().parent.parent.parent / "templates")),
@@ -374,9 +401,15 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
         lead_section_label=lead_section_label,
         sections=template_sections,
         membership_cta=not is_ki_business_daily_member,
+        # D5 — role-aware bloklar (madde 7): editör/admin'e küçük bir araç şeridi.
+        show_editor_bar=has_at_least(subscriber_role, 'editor'),
+        role_label=role_label_fn(subscriber_role),
         hesap_url=hesap_url,
         footer_note=footer_note,
         unsubscribe_url=unsubscribe_url,
+        theme_title=theme_title,
+        theme_tagline=theme_tagline,
+        theme_emoji=theme_emoji,
     )
 
 

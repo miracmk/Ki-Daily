@@ -17,6 +17,9 @@ EXPORT_COLUMNS = [
     'id', 'email', 'first_name', 'last_name', 'phone', 'address',
     'status', 'consent_text_version', 'personalize', 'digest_mode',
     'confirmed_at', 'unsubscribed_at', 'reminder_sent_at', 'created_at',
+    'role',  # D1 — sona eklendi (mevcut sütun harfleri/gsheets B:B taraması bozulmasın)
+    'address_district', 'address_city', 'address_country',  # 2026-09-05 — aynı gerekçeyle sona
+    'birth_date', 'gender',  # 2026-09-05 — demografik veri, aynı gerekçeyle sona
 ]
 
 # Google Sheets header satırı = EXPORT_COLUMNS ile birebir aynı sıra.
@@ -37,7 +40,13 @@ _SELECT_SQL = """
         confirmed_at,
         unsubscribed_at,
         reminder_sent_at,
-        created_at
+        created_at,
+        COALESCE(role, 'newsletter') as role,
+        COALESCE(address_district, '') as address_district,
+        COALESCE(address_city, '') as address_city,
+        COALESCE(address_country, '') as address_country,
+        COALESCE(birth_date, '') as birth_date,
+        COALESCE(gender, '') as gender
     FROM subscribers
 """
 
@@ -83,7 +92,8 @@ def sheet_row_for(sub: Dict) -> List[Any]:
     integrations.py:export_to_gsheets (manuel tam export) ve
     gsheets_sync.sync_subscriber_to_sheets (gerçek zamanlı) AYNI bu fonksiyonu kullanır.
     """
-    free_text = {'email', 'first_name', 'last_name', 'phone', 'address'}
+    free_text = {'email', 'first_name', 'last_name', 'phone', 'address',
+                 'address_district', 'address_city', 'address_country'}
     row = []
     for col in SHEET_HEADER:
         value = sub.get(col)

@@ -57,12 +57,28 @@
   <h1>{{ article.headline }}</h1>
   <div class="article-meta">
     {{ section.label }} · Sayı {{ edition.issue }} · Sayfa {{ article.page }}
-    {% if article.source_name %} · Kaynak: {{ article.source_name }}{% endif %}
+    {% if article.read_minutes %} · <span class="read-time">{{ article.read_minutes }} dk okuma</span>{% endif %}
+    {% if article.source_name %} · Kaynak: <a class="source-badge" href="/kaynak/{{ article.source_name | slugify }}.html">{{ article.source_name }}</a>{% endif %}
     <time datetime="{{ date_published }}">{{ edition.weekday_tr }}, {{ edition.date_display }}</time>
     {% if article.updated_at and article.updated_at != article.published_at %}
     · <span>Güncellendi: <time datetime="{{ date_modified }}">{{ date_modified[:16] | replace("T"," ") }}</time></span>
     {% endif %}
+    <button type="button" id="save-article-btn" class="save-btn" style="display:none"
+            data-slug="{{ article.slug }}" data-issue="{{ edition.issue }}"
+            data-headline="{{ article.headline | e }}" data-bolge="{{ article.bolge or '' }}">☆ Kaydet</button>
+    <button type="button" id="tts-btn" class="save-btn" style="display:none">🔊 Dinle</button>
   </div>
+  {% if override and override.action == 'hide' %}
+  <div class="editorial-notice">
+    <p><strong>Bu içerik editöryel inceleme sonrası yayından kaldırıldı.</strong></p>
+    {% if override.note %}<p>{{ override.note }}</p>{% endif %}
+  </div>
+  {% else %}
+  {% if override and override.action == 'correct' and override.note %}
+  <div class="editorial-notice editorial-notice-correct">
+    <p><strong>Editör notu:</strong> {{ override.note }}</p>
+  </div>
+  {% endif %}
   <div class="article-body">
     {% if article.detay %}
       <p>{{ article.detay }}</p>
@@ -73,6 +89,24 @@
     {% endif %}
     {% if article.source_url %}<p><a href="{{ article.source_url }}" rel="nofollow noopener" target="_blank">Kaynağa git &rarr;</a></p>{% endif %}
   </div>
+  <div class="reactions" id="reactions" data-slug="{{ article.slug }}" data-issue="{{ edition.issue }}">
+    <button type="button" data-reaction="onemli">🔥 <span class="rx-count" data-r="onemli">0</span></button>
+    <button type="button" data-reaction="ilginc">💡 <span class="rx-count" data-r="ilginc">0</span></button>
+    <button type="button" data-reaction="katilmiyorum">🤔 <span class="rx-count" data-r="katilmiyorum">0</span></button>
+    <button type="button" data-reaction="tesekkur">🙏 <span class="rx-count" data-r="tesekkur">0</span></button>
+  </div>
+  {% endif %}
+  {% if related %}
+  <aside class="related-strip" aria-labelledby="related-h">
+    <h2 id="related-h">Bunu da oku</h2>
+    <ul>
+    {% for r in related %}
+      <li><a href="/articles/{{ r.slug }}.html">{{ r.headline }}</a>
+          <span class="rel-meta">Sayı {{ r.issue }} · {{ r.read_minutes }} dk</span></li>
+    {% endfor %}
+    </ul>
+  </aside>
+  {% endif %}
   <div class="article-nav">
     <span><a href="/sayi/{{ edition.issue }}.html">&larr; Sayı {{ edition.issue }} Ön Sayfa</a></span>
     <span><a href="/">Bugünkü Sayı</a></span>

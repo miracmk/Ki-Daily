@@ -3,6 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function(){
+  try{
+    var t = localStorage.getItem('ki-theme');
+    var f = localStorage.getItem('ki-fontsize');
+    if (t) document.documentElement.setAttribute('data-theme', t);
+    if (f) document.documentElement.setAttribute('data-fontsize', f);
+  } catch(e){}
+})();
+</script>
 <title>{% block title %}Ki Business Daily{% endblock %}</title>
 {% block meta_description %}
 <meta name="description" content="Ki Business Daily — Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi üzerine günlük yapay zekâ bülteni.">
@@ -44,12 +54,42 @@
        okunaklıydı. */
     --font-serif:'Source Serif 4',Georgia,'Times New Roman',serif;
     --font-sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    --font-scale:1;
   }
+  /* D0 — Koyu tema (yalnızca elle açılan toggle, prefers-color-scheme'e bağlı değil;
+     sitenin sepia/kağıt kimliği bilinçli olarak korunuyor). */
+  html[data-theme="dark"]{
+    --ink:#e8e3d8; --paper:#18160f; --paper-2:#221f16; --rule:#3d3728;
+    --accent:#e0847a; --muted:#a89f8f;
+  }
+  html[data-theme="dark"] article.brief,
+  html[data-theme="dark"] .lead-image,
+  html[data-theme="dark"] .brief-image,
+  html[data-theme="dark"] .article-image,
+  html[data-theme="dark"] .related-strip{
+    background:var(--paper-2); border-color:var(--rule);
+  }
+  html[data-theme="dark"] article.brief p,
+  html[data-theme="dark"] article.brief .brief-text{ color:var(--ink) }
+  html[data-theme="dark"] .columns{ column-rule-color:var(--rule) }
+  /* 2026-09-05 — okunabilirlik düzeltmesi: .son-dakika ve .editorial-notice
+     arka planı sabit #fdf3f0 (açık pembe) idi, koyu temada var(--ink) (açık
+     renk) metinle üst üste binip okunmuyordu. */
+  html[data-theme="dark"] .son-dakika,
+  html[data-theme="dark"] .editorial-notice{
+    background:var(--paper-2); border-color:var(--accent);
+  }
+  html[data-theme="dark"] .son-dakika li{ border-top-color:var(--rule) }
+  html[data-theme="dark"] .editorial-notice-correct{ border-color:var(--rule) }
+  /* D0 — Yazı boyutu kademeleri */
+  html[data-fontsize="sm"]{ --font-scale:0.92 }
+  html[data-fontsize="lg"]{ --font-scale:1.14 }
   *{box-sizing:border-box}
   body{
     margin:0; background:var(--paper); color:var(--ink);
     font-family:var(--font-serif); line-height:1.6;
     -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+    transition:background .15s ease,color .15s ease;
   }
   a{color:var(--accent)}
   /* Küçük/etiket metinler için sans-serif — küçük punto serifte daha zor
@@ -72,8 +112,27 @@
   .kid-login-fab:hover{background:#0052a3}
   html.embedded .kid-login-fab{display:none}
 
+  /* Scroll UX — abone-ol kısayolu + başa dön */
+  .kid-subscribe-fab{
+    position:fixed;left:16px;bottom:66px;z-index:500;
+    background:var(--accent);color:#fff;font-family:var(--font-sans);
+    font-size:13px;font-weight:600;text-decoration:none;
+    padding:10px 16px;border-radius:24px;
+    box-shadow:0 2px 8px rgba(0,0,0,.25);
+  }
+  .kid-subscribe-fab:hover{opacity:.9}
+  html.embedded .kid-subscribe-fab{display:none}
+  #kid-top-fab{
+    position:fixed;right:14px;bottom:70px;z-index:40;
+    background:var(--paper-2);border:1px solid var(--rule);color:var(--ink);
+    font-family:var(--font-sans);font-size:16px;line-height:1;
+    width:38px;height:38px;border-radius:50%;cursor:pointer;
+    box-shadow:2px 3px 8px rgba(0,0,0,.18);display:none;
+  }
+  html.embedded #kid-top-fab{display:none !important}
+
   header.masthead{border-bottom:5px double var(--rule); padding:16px 0 8px}
-  .masthead .top-rule{display:flex;justify-content:space-between;font-size:11px;
+  .masthead .top-rule{display:flex;justify-content:space-between;align-items:center;font-size:11px;
     letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
     border-bottom:1px solid var(--rule);padding-bottom:5px;margin-bottom:8px}
   .masthead .nameplate{display:flex;align-items:center;justify-content:center;gap:14px;margin:2px 0}
@@ -101,6 +160,12 @@
   .section-label{font-size:13px;text-transform:uppercase;letter-spacing:.12em;
     color:var(--accent);border-bottom:2px solid var(--accent);
     display:inline-block;margin:26px 0 12px;font-family:Georgia,serif;font-weight:bold}
+  .section-label-row{display:flex;align-items:baseline;justify-content:space-between;
+    flex-wrap:wrap;gap:8px}
+  .section-label-row .section-label{margin-bottom:0}
+  .section-see-all{font-family:var(--font-sans);font-size:12px;font-weight:600;
+    color:var(--muted);text-decoration:none;white-space:nowrap}
+  .section-see-all:hover{color:var(--accent)}
   .columns{column-count:2;column-gap:36px;column-rule:1px solid #d8cfba}
   @media (max-width:680px){.columns{column-count:1;column-rule:none}}
   article.brief{break-inside:avoid;margin:0 0 22px;padding:16px 18px;
@@ -136,6 +201,16 @@
     .article-image img{height:220px}
   }
 
+  /* Scroll UX — bölgeler arası hızlı geçiş çubuğu */
+  .bolge-nav{position:sticky;top:0;z-index:30;display:flex;gap:6px;overflow-x:auto;
+    background:var(--paper);border-bottom:1px solid var(--rule);padding:8px 0;margin:0 0 6px;
+    -webkit-overflow-scrolling:touch}
+  .bolge-nav a{flex:0 0 auto;font-family:var(--font-sans);font-size:12px;font-weight:600;
+    text-transform:uppercase;letter-spacing:.03em;color:var(--muted);text-decoration:none;
+    padding:5px 10px;border:1px solid var(--rule);border-radius:20px;white-space:nowrap}
+  .bolge-nav a:hover{color:var(--accent);border-color:var(--accent)}
+  .bolge-nav-count{color:var(--accent);font-weight:400}
+
   .son-dakika{border:1px solid var(--accent);background:#fdf3f0;margin:0 0 20px;
     padding:10px 16px;column-span:all}
   .son-dakika-label{display:block;font-size:12px;font-weight:bold;text-transform:uppercase;
@@ -151,7 +226,7 @@
   .lead{column-span:all;border-bottom:2px solid var(--rule);padding-bottom:20px;margin-bottom:8px}
   .lead h2{font-size:36px;line-height:1.18;margin:0 0 12px;font-weight:900;letter-spacing:-.01em}
   .lead h2 a{color:var(--ink);text-decoration:none}
-  .lead p{font-size:17.5px;line-height:1.7;max-width:720px;text-align:justify;hyphens:auto}
+  .lead p{font-size:calc(17.5px * var(--font-scale));line-height:1.7;max-width:720px;text-align:justify;hyphens:auto}
   .lead p::first-letter{font-size:56px;float:left;line-height:.78;padding:4px 8px 0 0;
     font-family:Georgia,serif;font-weight:bold;color:var(--accent)}
 
@@ -159,9 +234,49 @@
   .article-meta{font-size:13px;color:var(--muted);text-transform:uppercase;
     letter-spacing:.05em;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
     padding:6px 0;margin-bottom:18px}
-  .article-body{font-size:18.5px;line-height:1.75;max-width:680px;text-align:justify;hyphens:auto}
+  .article-body{font-size:calc(18.5px * var(--font-scale));line-height:1.75;max-width:680px;text-align:justify;hyphens:auto}
   .article-nav{display:flex;justify-content:space-between;margin:30px 0;
     font-size:14px;text-transform:uppercase;letter-spacing:.03em}
+  .read-time,.source-badge{font-weight:600}
+  .save-btn{margin-left:8px;background:none;border:1px solid var(--rule);color:var(--muted);
+    font-family:var(--font-sans);font-size:11px;text-transform:none;letter-spacing:0;
+    padding:3px 9px;border-radius:3px;cursor:pointer}
+  .save-btn[aria-pressed="true"]{color:var(--accent);border-color:var(--accent)}
+
+  /* D6 — Tepki butonları */
+  .reactions{display:flex;gap:8px;margin:18px 0;flex-wrap:wrap}
+  .reactions button{background:var(--paper-2);border:1px solid var(--rule);color:var(--ink);
+    font-family:var(--font-sans);font-size:13px;padding:6px 12px;border-radius:20px;cursor:pointer}
+  .reactions button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+  .reactions button:hover{border-color:var(--accent)}
+
+  /* D6 — Editöryel bildirim */
+  .editorial-notice{background:#fdf3f0;border:1px solid var(--accent);padding:14px 18px;
+    margin:16px 0;font-family:var(--font-sans);font-size:14px;border-radius:2px}
+  .editorial-notice-correct{background:var(--paper-2);border-color:var(--rule)}
+
+  /* D0 — Bunu da oku */
+  .related-strip{margin:26px 0;padding:16px 18px;border:1px solid var(--rule);background:var(--paper-2)}
+  .related-strip h2{font-size:13px;text-transform:uppercase;letter-spacing:.1em;margin:0 0 10px;
+    color:var(--accent);font-family:var(--font-sans)}
+  .related-strip ul{list-style:none;margin:0;padding:0}
+  .related-strip li{padding:6px 0;border-top:1px dotted #d8cfba}
+  .related-strip li:first-child{border-top:none}
+  .related-strip a{color:var(--ink);text-decoration:none;font-weight:bold}
+  .related-strip a:hover{color:var(--accent)}
+  .rel-meta{display:block;font-size:12px;color:var(--muted);font-family:var(--font-sans)}
+
+  /* D0 — Okuma ilerleme çubuğu */
+  #read-progress{position:fixed;top:0;left:0;height:3px;width:0%;
+    background:var(--accent);z-index:999;transition:width .1s linear}
+
+  /* D0 — Tema/yazı boyutu kontrolleri */
+  .top-rule-left{display:flex;gap:14px}
+  .reader-controls{display:flex;gap:6px}
+  .reader-controls button{background:none;border:1px solid var(--rule);color:var(--muted);
+    font-family:var(--font-sans);font-size:11px;padding:2px 7px;cursor:pointer;
+    border-radius:2px;line-height:1.6}
+  .reader-controls button:hover{color:var(--accent);border-color:var(--accent)}
 
   .archive-list{list-style:none;padding:0}
   .archive-list li{padding:10px 0;border-bottom:1px solid var(--paper-2);display:flex;
@@ -237,11 +352,19 @@
 </style>
 </head>
 <body>
+<div id="read-progress" role="progressbar" aria-hidden="true"></div>
 <header class="masthead">
   <div class="wrap">
     <div class="top-rule">
-      <span>Yapay Zekâ Bülteni</span>
-      <span>daily.kibusiness.co</span>
+      <span class="top-rule-left">
+        <span>Yapay Zekâ Bülteni</span>
+        <span>daily.kibusiness.co</span>
+      </span>
+      <div class="reader-controls" id="reader-controls" aria-label="Okuma ayarları">
+        <button type="button" data-action="theme" title="Koyu/açık tema">🌓</button>
+        <button type="button" data-action="fontsize-dec" title="Yazıyı küçült">A−</button>
+        <button type="button" data-action="fontsize-inc" title="Yazıyı büyüt">A+</button>
+      </div>
     </div>
     <div class="nameplate">
       <a href="/" class="brand-mark"><img src="/static/logo-mark.png" alt="Ki Business Daily logosu" width="40" height="46"></a>
@@ -279,28 +402,16 @@
 </dialog>
 <footer>
   <div class="wrap">
-    <div class="subscribe">
+    <div class="subscribe" id="footer-subscribe">
       <h4>Bültene Abone Ol</h4>
-      <p>Her sabah e-postana düşsün.</p>
+      <p>Sadece e-postanı bırak, her sabah gelen kutuna düşsün. Profilini (isim, ilgi alanların) istersen sonradan tamamlarsın.</p>
       <form id="ki-daily-subscribe-form">
-        <div class="name-row">
-          <input type="text" name="first_name" placeholder="Adın" required maxlength="80" autocomplete="given-name">
-          <input type="text" name="last_name" placeholder="Soyadın" required maxlength="80" autocomplete="family-name">
-        </div>
         <input type="email" name="email" placeholder="eposta@adresin.com" required autocomplete="email">
-        <details>
-          <summary>İsteğe bağlı: telefon ve adres</summary>
-          <div class="opt-fields">
-            <input type="tel" name="phone" placeholder="Telefon (isteğe bağlı)" maxlength="32" autocomplete="tel">
-            <input type="text" name="address" placeholder="Adres (isteğe bağlı)" maxlength="500" autocomplete="street-address">
-          </div>
-        </details>
         <div style="font-size:12px;margin-top:8px;color:var(--muted)">
           <label style="display:flex;gap:6px;align-items:flex-start">
             <input type="checkbox" name="consent" required style="margin-top:2px">
-            <span>Bültene abone olmak için ad, soyad ve e-posta adresim (ile verdiysem telefon ve
-            adresim) saklanmasına ve bana haber gönderilmesine izin veriyorum. Bkz.
-            <a href="/privacy" style="color:inherit">gizlilik politikası</a>.</span>
+            <span>Bültene abone olmak için e-posta adresim saklanmasına ve bana haber gönderilmesine
+            izin veriyorum. Bkz. <a href="/privacy" style="color:inherit">gizlilik politikası</a>.</span>
           </label>
         </div>
         <button type="submit">Abone Ol</button>
@@ -320,6 +431,8 @@
   </div>
 </footer>
 <a href="/hesap" class="kid-login-fab">Giriş Yap</a>
+<a href="#footer-subscribe" class="kid-subscribe-fab" id="kid-subscribe-fab">✉ Abone Ol</a>
+<button type="button" id="kid-top-fab" title="Başa dön" aria-label="Başa dön">↑</button>
 <script>
 (function(){
   if (new URLSearchParams(location.search).get('embed')) {
@@ -354,21 +467,15 @@
       msg.textContent = 'Lütfen rıza verin.';
       return;
     }
-    var first = form.first_name.value.trim();
-    var last  = form.last_name.value.trim();
     var email = form.email.value.trim();
-    if (!first || !last) {
-      msg.textContent = 'Ad ve soyad zorunludur.';
+    if (!email) {
+      msg.textContent = 'E-posta zorunludur.';
       return;
     }
     msg.textContent = 'Gönderiliyor…';
     // Referral tracking (Dalga G)
     var ref = new URLSearchParams(location.search).get('ref');
-    var body = {email: email, first_name: first, last_name: last};
-    var phone = form.phone ? form.phone.value.trim() : '';
-    var address = form.address ? form.address.value.trim() : '';
-    if (phone) body.phone = phone;
-    if (address) body.address = address;
+    var body = {email: email};
     if (ref) body.ref = ref;
     fetch('https://daily.kibusiness.co/app-api/subscribe', {
       method: 'POST',
@@ -376,13 +483,206 @@
       body: JSON.stringify(body)
     }).then(function(r){
       if(r.ok){
-        msg.textContent = 'Teşekkürler! Abone oldun. E-postana gelen onay linkine tıkla.';
+        msg.textContent = 'Teşekkürler! Abone oldun. Hoş geldin e-postasını kontrol et.';
         form.reset();
       } else {
         msg.textContent = 'Bir şeyler ters gitti, tekrar dener misin?';
       }
     }).catch(function(){
       msg.textContent = 'Bağlantı hatası, tekrar dener misin?';
+    });
+  });
+})();
+(function(){
+  // D4 — Makale "Kaydet" butonu (yalnızca oturum açıksa görünür)
+  var saveBtn = document.getElementById('save-article-btn');
+  if (!saveBtn) return;
+  var SITE = 'https://daily.kibusiness.co';
+  var slug = saveBtn.dataset.slug;
+  function setSaveState(saved){
+    saveBtn.textContent = saved ? '★ Kaydedildi' : '☆ Kaydet';
+    saveBtn.setAttribute('aria-pressed', String(saved));
+  }
+  fetch(SITE + '/app-api/me', {credentials: 'include'}).then(function(r){
+    if (r.status !== 200) return null;
+    saveBtn.style.display = 'inline-block';
+    return fetch(SITE + '/app-api/me/saved', {credentials: 'include'})
+      .then(function(r2){ return r2.ok ? r2.json() : {items: []}; });
+  }).then(function(data){
+    if (!data) return;
+    var saved = (data.items || []).some(function(it){ return it.article_slug === slug; });
+    setSaveState(saved);
+    saveBtn.addEventListener('click', function(){
+      var isSaved = saveBtn.getAttribute('aria-pressed') === 'true';
+      if (isSaved) {
+        fetch(SITE + '/app-api/me/saved/' + encodeURIComponent(slug), {
+          method: 'DELETE', credentials: 'include'
+        }).then(function(){ setSaveState(false); }).catch(function(){});
+      } else {
+        fetch(SITE + '/app-api/me/saved', {
+          method: 'POST', credentials: 'include',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            article_slug: slug,
+            edition_issue: parseInt(saveBtn.dataset.issue, 10) || null,
+            headline: saveBtn.dataset.headline,
+            bolge: saveBtn.dataset.bolge || null
+          })
+        }).then(function(){ setSaveState(true); }).catch(function(){});
+      }
+    });
+  }).catch(function(){});
+})();
+(function(){
+  // Scroll UX — abone-ol kısayolu (yumuşak kaydırma) + başa dön butonu
+  var subFab = document.getElementById('kid-subscribe-fab');
+  if (subFab) {
+    subFab.addEventListener('click', function(e){
+      var target = document.getElementById('footer-subscribe');
+      if (target) {
+        e.preventDefault();
+        target.scrollIntoView({behavior: 'smooth', block: 'center'});
+      }
+    });
+  }
+  var topFab = document.getElementById('kid-top-fab');
+  if (topFab) {
+    topFab.addEventListener('click', function(){
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    });
+    window.addEventListener('scroll', function(){
+      topFab.style.display = window.scrollY > 600 ? 'block' : 'none';
+    }, {passive: true});
+  }
+})();
+(function(){
+  // D7 (madde 19) — Tarayıcı-yerel sesli okuma (SpeechSynthesis). Sunucu tarafı
+  // TTS YOK — yeni dış bağımlılık/maliyet/depolama sıfır. Ki Play müziğine
+  // dokunmaz, sadece konuşma sırasında duraklatıp bitince devam ettirir.
+  var ttsBtn = document.getElementById('tts-btn');
+  var articleBody = document.querySelector('.article-body');
+  if (ttsBtn && articleBody && 'speechSynthesis' in window) {
+    ttsBtn.style.display = 'inline-block';
+    var speaking = false;
+    var kiPlayer = document.getElementById('ki-player');
+
+    function chunk(text, size){
+      var parts = [];
+      for (var i = 0; i < text.length; i += size) parts.push(text.slice(i, i + size));
+      return parts;
+    }
+    function stopSpeaking(){
+      window.speechSynthesis.cancel();
+      speaking = false;
+      ttsBtn.textContent = '🔊 Dinle';
+      ttsBtn.setAttribute('aria-pressed', 'false');
+    }
+    ttsBtn.addEventListener('click', function(){
+      if (speaking) { stopSpeaking(); return; }
+      var text = articleBody.textContent.trim();
+      if (!text) return;
+      // Ki Play çalıyorsa duraklat (müzik state machine'ine dokunmadan pause() ile)
+      var wasPlaying = kiPlayer && kiPlayer.getAttribute('data-state') !== 'off';
+      if (wasPlaying) {
+        document.getElementById('ki-player-audio-play').pause();
+        document.getElementById('ki-player-audio-radio').pause();
+      }
+      var parts = chunk(text, 4000); // Chrome'un uzun utterance kesme hatası için
+      var idx = 0;
+      speaking = true;
+      ttsBtn.textContent = '⏹ Durdur';
+      ttsBtn.setAttribute('aria-pressed', 'true');
+      function speakNext(){
+        if (idx >= parts.length || !speaking) {
+          stopSpeaking();
+          if (wasPlaying && kiPlayer) {
+            var state = kiPlayer.getAttribute('data-state');
+            var audio = document.getElementById(state === 'radio' ? 'ki-player-audio-radio' : 'ki-player-audio-play');
+            audio.play().catch(function(){});
+          }
+          return;
+        }
+        var u = new SpeechSynthesisUtterance(parts[idx]);
+        u.lang = 'tr-TR';
+        u.onend = function(){ idx++; speakNext(); };
+        u.onerror = function(){ stopSpeaking(); };
+        window.speechSynthesis.speak(u);
+      }
+      speakNext();
+    });
+  }
+})();
+(function(){
+  // D6 — Tepki butonları
+  var rx = document.getElementById('reactions');
+  if (!rx) return;
+  var SITE = 'https://daily.kibusiness.co';
+  var slug = rx.dataset.slug;
+  var issue = parseInt(rx.dataset.issue, 10) || null;
+  var STORAGE_KEY = 'ki-reactions-' + slug;
+
+  function loadCounts(){
+    fetch(SITE + '/app-api/reactions?article_slug=' + encodeURIComponent(slug))
+      .then(function(r){ return r.ok ? r.json() : {counts:{}}; })
+      .then(function(data){
+        var counts = data.counts || {};
+        rx.querySelectorAll('.rx-count').forEach(function(el){
+          el.textContent = counts[el.dataset.r] || 0;
+        });
+      }).catch(function(){});
+  }
+  function getVoted(){
+    try { return localStorage.getItem(STORAGE_KEY) || ''; } catch(e){ return ''; }
+  }
+  function setVoted(reaction){
+    try { localStorage.setItem(STORAGE_KEY, reaction); } catch(e){}
+  }
+  var voted = getVoted();
+  rx.querySelectorAll('button').forEach(function(btn){
+    if (btn.dataset.reaction === voted) btn.setAttribute('aria-pressed', 'true');
+    btn.addEventListener('click', function(){
+      if (getVoted()) return; // ziyaretçi başına en fazla bir oy (yerel)
+      var reaction = btn.dataset.reaction;
+      fetch(SITE + '/app-api/reactions', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'include',
+        body: JSON.stringify({article_slug: slug, edition_issue: issue, reaction: reaction})
+      }).then(function(){
+        setVoted(reaction);
+        btn.setAttribute('aria-pressed', 'true');
+        loadCounts();
+      }).catch(function(){});
+    });
+  });
+  loadCounts();
+})();
+(function(){
+  // D0 — Tema/yazı boyutu kontrolleri
+  var FONT_SIZES = ['sm', 'md', 'lg'];
+  var root = document.documentElement;
+  var controls = document.getElementById('reader-controls');
+  if (!controls) return;
+  function currentFontIdx(){
+    var idx = FONT_SIZES.indexOf(root.getAttribute('data-fontsize') || 'md');
+    return idx === -1 ? 1 : idx;
+  }
+  function setTheme(theme){
+    root.setAttribute('data-theme', theme);
+    try { localStorage.setItem('ki-theme', theme); } catch(e){}
+  }
+  function setFontsize(size){
+    root.setAttribute('data-fontsize', size);
+    try { localStorage.setItem('ki-fontsize', size); } catch(e){}
+  }
+  controls.querySelectorAll('button').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var action = btn.getAttribute('data-action');
+      if (action === 'theme') {
+        setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      } else if (action === 'fontsize-inc') {
+        setFontsize(FONT_SIZES[Math.min(currentFontIdx() + 1, FONT_SIZES.length - 1)]);
+      } else if (action === 'fontsize-dec') {
+        setFontsize(FONT_SIZES[Math.max(currentFontIdx() - 1, 0)]);
+      }
     });
   });
 })();
@@ -484,6 +784,7 @@
   var MAX_SCROLL_DEPTH = 0;
   var DWELL_START = Date.now();
   var BEACON_SENT = false;
+  var PROGRESS_BAR = document.getElementById('read-progress'); // D0
 
   // Get article slug/issue from page (if available)
   var articleSlug = null;
@@ -538,13 +839,18 @@
     }
   }
 
-  // Track scroll depth on scroll
+  // Track scroll depth on scroll (D0: aynı listener ilerleme çubuğunu da besler)
+  function updateProgressBar(depth) {
+    if (PROGRESS_BAR) PROGRESS_BAR.style.width = depth + '%';
+  }
   window.addEventListener('scroll', function() {
     var currentDepth = calculateScrollDepth();
     if (currentDepth > MAX_SCROLL_DEPTH) {
       MAX_SCROLL_DEPTH = currentDepth;
     }
+    updateProgressBar(currentDepth);
   }, false);
+  updateProgressBar(calculateScrollDepth());
 
   // Send dwell time on page unload
   window.addEventListener('beforeunload', function() {

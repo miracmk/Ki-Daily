@@ -111,6 +111,44 @@ def notify_edition_published(edition: Dict) -> bool:
         return False
 
 
+def notify_topic_alert(edition: Dict) -> bool:
+    """
+    D6 (madde 13, hafifletilmiş) — build sonrası API'ye POST /internal/topic-alert
+    çağrısı yapar; API bu listeyi kullanıp ilgili aboneye e-posta kuyruğa alır.
+    Hata yutulur, asla build'i çökertmez.
+    """
+    if not edition:
+        return False
+    try:
+        articles = []
+        for section in edition.get("sections", []):
+            for art in section.get("articles", []):
+                articles.append({
+                    "slug": art["slug"],
+                    "headline": art["headline"],
+                    "bolge": art.get("bolge"),
+                    "url": f"https://daily.kibusiness.co/articles/{art['slug']}.html",
+                })
+        if not articles:
+            return False
+
+        internal_token = _load_env_fallback("KIDAILY_INTERNAL_TOKEN")
+        if not internal_token:
+            return False
+
+        site_base = _load_env_fallback("KIDAILY_SITE_BASE", "https://daily.kibusiness.co")
+        response = requests.post(
+            f"{site_base}/app-api/internal/topic-alert",
+            json={"edition_issue": edition["issue"], "articles": articles},
+            headers={"X-Internal-Token": internal_token, "Content-Type": "application/json"},
+            timeout=10,
+        )
+        return response.status_code == 200
+    except Exception as e:
+        logger.warning(f"notify_topic_alert failed: {e}")
+        return False
+
+
 if __name__ == "__main__":
     # Test
     logging.basicConfig(level=logging.INFO)

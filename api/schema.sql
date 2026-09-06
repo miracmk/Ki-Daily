@@ -172,3 +172,69 @@ CREATE INDEX IF NOT EXISTS idx_referral_clicks_link ON referral_clicks(referral_
 -- §2 (PLAN_SYNC_VE_PROFIL.md) — subscribers profil kolonları db.py:_ensure_column ile eklenir:
 --   first_name TEXT, last_name TEXT, phone TEXT, address TEXT
 -- (SQLite ALTER TABLE NOT NULL desteklemediği için bu tabloya DDL olarak yazılmaz)
+--
+-- D1 — subscribers.role / sessions.role / subscribers.role_promo_seen_at da
+-- db.py:_ensure_column ile eklenir (aynı gerekçeyle).
+
+-- D2 — Rol değişikliği denetim kaydı
+CREATE TABLE IF NOT EXISTS role_changes (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  subscriber_id  INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+  old_role       TEXT NOT NULL,
+  new_role       TEXT NOT NULL,
+  changed_by     INTEGER REFERENCES subscribers(id) ON DELETE SET NULL,
+  reason         TEXT,
+  source         TEXT NOT NULL DEFAULT 'admin_ui',
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_role_changes_sub ON role_changes(subscriber_id, created_at);
+
+-- D4 — "Sonra oku" listesi
+CREATE TABLE IF NOT EXISTS saved_articles (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  subscriber_id INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+  article_slug  TEXT NOT NULL,
+  edition_issue INTEGER,
+  headline      TEXT,
+  bolge         TEXT,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (subscriber_id, article_slug)
+);
+CREATE INDEX IF NOT EXISTS idx_saved_articles_sub ON saved_articles(subscriber_id, created_at);
+
+-- D6 — Tepki butonları (mevcut reading_events/engagement_events CHECK'lerine DOKUNMAZ —
+-- SQLite'ta CHECK constraint sonradan ALTER edilemiyor, o yüzden tamamen ayrı tablo).
+CREATE TABLE IF NOT EXISTS article_reactions (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  article_slug  TEXT NOT NULL,
+  edition_issue INTEGER,
+  reaction      TEXT NOT NULL,
+  subscriber_id INTEGER REFERENCES subscribers(id) ON DELETE SET NULL,
+  ip_hash       TEXT,
+  occurred_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (article_slug, reaction, ip_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_reactions_slug ON article_reactions(article_slug);
+
+-- D6 — Editöryel yayından kaldırma/düzeltme (build.py'nin ana akışını bozmadan,
+-- "yayın sonrası gizle" tasarımı — bkz. proje hafızası)
+CREATE TABLE IF NOT EXISTS editorial_overrides (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  article_slug  TEXT NOT NULL UNIQUE,
+  action        TEXT NOT NULL DEFAULT 'hide',
+  note          TEXT,
+  created_by    INTEGER REFERENCES subscribers(id) ON DELETE SET NULL,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- D6 — Konu bazlı uyarı gönderim kaydı (spam koruması — abone başına aynı konuda
+-- 20 saatte bir e-posta)
+CREATE TABLE IF NOT EXISTS topic_alert_log (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  subscriber_id INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+  topic_key     TEXT NOT NULL,
+  edition_issue INTEGER,
+  sent_at       TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_topic_alert_sub_time ON topic_alert_log(subscriber_id, sent_at);

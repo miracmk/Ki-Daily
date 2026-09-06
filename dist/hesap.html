@@ -49,7 +49,7 @@
   .preferences li{margin:10px 0;padding:10px;border:1px solid #d8cfba;border-radius:4px}
   footer{border-top:1px solid #d8cfba;margin-top:40px;padding:20px 0;font-family:var(--font-sans);font-size:13px;color:var(--muted)}
   footer a{color:var(--muted)}
-  #account-section, #preferences-section, #logout-section{display:none}
+  #account-section{display:none}
   #login-section{display:block}
   .field-group{margin:10px 0}
   .field-group label{display:flex;gap:8px;align-items:flex-start}
@@ -57,6 +57,27 @@
   .preferences-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
   .preference-item{padding:10px;border:1px solid #d8cfba;border-radius:4px}
   .preference-item input[type=radio]{margin-right:8px}
+
+  /* D3 — Rol sekmeleri, terfi kartı, kilitli önizleme */
+  .tabs{display:flex;gap:4px;border-bottom:2px solid var(--rule);margin:24px 0 0;flex-wrap:wrap}
+  .tab-btn{padding:9px 16px;background:none;border:1px solid var(--rule);border-bottom:none;
+    border-radius:4px 4px 0 0;cursor:pointer;font-family:var(--font-sans);font-size:12px;
+    text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  .tab-btn.active{background:var(--ink);color:var(--paper)}
+  .tab-panel{display:none;padding-top:4px}
+  .tab-panel.active{display:block}
+  .role-promo{background:#fdf3f0;border:1px solid var(--accent);border-radius:4px;
+    padding:16px 44px 16px 20px;margin:20px 0;position:relative}
+  .role-promo h3{margin:0 0 6px;color:var(--accent);font-size:16px}
+  .role-promo p{margin:0;font-size:14px}
+  .role-promo .close-promo{position:absolute;top:8px;right:8px;background:none;color:var(--muted);
+    border:none;padding:4px 8px;text-transform:none;font-size:16px}
+  .locked-card{position:relative}
+  .locked-card .locked-content{filter:blur(5px);pointer-events:none;user-select:none}
+  .locked-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;text-align:center;background:rgba(247,243,233,.6);padding:20px}
+  .locked-overlay p{max-width:320px;margin:0 0 12px;font-family:var(--font-sans);font-size:13px}
+  .locked-overlay button{text-transform:none}
 </style>
 </head>
 <body>
@@ -100,84 +121,223 @@
   </div>
 
   <div id="account-section">
-    <div class="card">
-      <h2>Hesap Bilgileri</h2>
-      <p><strong>E-Posta:</strong> <span id="account-email"></span></p>
-      <p><strong>Abone Durumu:</strong> <span id="account-status"></span></p>
+    <div id="role-promo" class="role-promo" style="display:none">
+      <button type="button" class="close-promo" id="role-promo-close" title="Kapat">✕</button>
+      <h3 id="role-promo-title"></h3>
+      <p id="role-promo-text"></p>
+    </div>
 
-      <h3 style="margin-top:24px">Profil</h3>
-      <div id="profile-msg" class="msg" style="display:none"></div>
-      <div class="form-group">
-        <label for="profile-first-name">Ad *</label>
-        <input type="text" id="profile-first-name" maxlength="80" autocomplete="given-name" required>
-      </div>
-      <div class="form-group">
-        <label for="profile-last-name">Soyad *</label>
-        <input type="text" id="profile-last-name" maxlength="80" autocomplete="family-name" required>
-      </div>
-      <div class="form-group">
-        <label for="profile-phone">Telefon (isteğe bağlı)</label>
-        <input type="tel" id="profile-phone" maxlength="32" autocomplete="tel">
-      </div>
-      <div class="form-group">
-        <label for="profile-address">Adres (isteğe bağlı)</label>
-        <textarea id="profile-address" rows="3" maxlength="500" autocomplete="street-address"></textarea>
-      </div>
-      <button type="button" id="btn-save-profile">Profili Kaydet</button>
+    <nav class="tabs" id="account-tabs">
+      <button type="button" class="tab-btn active" data-tab="profile" data-min-role="newsletter">Profil</button>
+      <button type="button" class="tab-btn" data-tab="preferences" data-min-role="newsletter">Tercihler</button>
+      <button type="button" class="tab-btn" data-tab="reading" data-min-role="newsletter">Okuma</button>
+      <button type="button" class="tab-btn" data-tab="share" data-min-role="newsletter">Paylaş</button>
+      <button type="button" class="tab-btn" data-tab="editor" data-min-role="editor">Editör</button>
+      <button type="button" class="tab-btn" data-tab="admin" data-min-role="admin">Yönetim</button>
+    </nav>
 
-      <div style="margin-top:20px">
-        <button type="button" id="btn-logout">Çıkış Yap</button>
-        <button type="button" id="btn-delete" style="margin-left:10px;background:#dc3545">Hesabı Sil</button>
+    <div class="tab-panel active" data-panel="profile">
+      <div class="card">
+        <h2>Hesap Bilgileri</h2>
+        <p><strong>E-Posta:</strong> <span id="account-email"></span></p>
+        <p><strong>Abone Durumu:</strong> <span id="account-status"></span></p>
+        <p><strong>Üyelik:</strong> <span id="account-role"></span></p>
+
+        <h3 style="margin-top:24px">Profil</h3>
+        <div id="profile-msg" class="msg" style="display:none"></div>
+        <div class="form-group">
+          <label for="profile-first-name">Ad *</label>
+          <input type="text" id="profile-first-name" maxlength="80" autocomplete="given-name" required>
+        </div>
+        <div class="form-group">
+          <label for="profile-last-name">Soyad *</label>
+          <input type="text" id="profile-last-name" maxlength="80" autocomplete="family-name" required>
+        </div>
+        <div class="form-group">
+          <label for="profile-phone">Telefon (isteğe bağlı)</label>
+          <input type="tel" id="profile-phone" maxlength="32" autocomplete="tel">
+        </div>
+        <div class="form-group">
+          <label for="profile-address">Sokak / Açık Adres (isteğe bağlı)</label>
+          <textarea id="profile-address" rows="2" maxlength="500" autocomplete="street-address"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="profile-district">İlçe (isteğe bağlı)</label>
+          <input type="text" id="profile-district" maxlength="80" autocomplete="address-level2">
+        </div>
+        <div class="form-group">
+          <label for="profile-city">İl (isteğe bağlı)</label>
+          <input type="text" id="profile-city" maxlength="80" autocomplete="address-level1">
+        </div>
+        <div class="form-group">
+          <label for="profile-country">Ülke (isteğe bağlı)</label>
+          <input type="text" id="profile-country" maxlength="80" autocomplete="country-name" value="Türkiye">
+        </div>
+        <div class="form-group">
+          <label for="profile-birth-date">Doğum Tarihi (isteğe bağlı)</label>
+          <input type="date" id="profile-birth-date" autocomplete="bday">
+        </div>
+        <div class="form-group">
+          <label for="profile-gender">Cinsiyet (isteğe bağlı)</label>
+          <select id="profile-gender">
+            <option value="">Belirtmedim</option>
+            <option value="kadin">Kadın</option>
+            <option value="erkek">Erkek</option>
+            <option value="diger">Diğer</option>
+            <option value="belirtmek_istemiyorum">Belirtmek istemiyorum</option>
+          </select>
+        </div>
+        <button type="button" id="btn-save-profile">Profili Kaydet</button>
+
+        <div style="margin-top:20px">
+          <button type="button" id="btn-logout">Çıkış Yap</button>
+          <button type="button" id="btn-delete" style="margin-left:10px;background:#dc3545">Hesabı Sil</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Verilerim</h2>
+        <p style="color:var(--muted);font-size:13px;margin-top:0">Sistemde senin hakkında tutulan verilerin özeti — şeffaflık için, üyelik seviyenden bağımsız her zaman görünür.</p>
+        <ul id="my-data-summary" style="list-style:none;padding:0;margin:14px 0 0;font-size:14px"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Veri Dışa Aktarma</h2>
+        <p>KVKK hakkı çerçevesinde tüm kişisel verilerinizi indirin.</p>
+        <button type="button" id="btn-export">Verileri İndir</button>
       </div>
     </div>
 
-    <div class="card">
-      <h2>Bülteni Paylaş</h2>
-      <p>Ki Business Daily'i arkadaşlarınla paylaşın. Onlar abone olduktan sonra siz her iki tarafın da tercihlerini göreceksiniz.</p>
-      <div id="referral-platforms" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:20px 0">
-        <!-- Platformlar JS tarafından doldurulacak -->
-      </div>
-      <div id="referral-msg" class="msg" style="display:none;margin-top:10px"></div>
-    </div>
+    <div class="tab-panel" data-panel="preferences">
+      <div id="preferences-section" class="card">
+        <h2>Tercihler</h2>
 
-    <div id="reading-stats-section" class="card" style="display:none">
-      <h2>Okuma Alışkanlıkların</h2>
-      <p>En çok hangi bölgelerden haber okuduğunu gösterir (e-postadaki linklere tıklamalarına göre).</p>
-      <div id="reading-stats-list" style="margin-top:16px"></div>
-    </div>
+        <h3>Bülten Formatı</h3>
+        <p>Her bölümden kaç haber almak istersiniz?</p>
+        <div class="field-group">
+          <label>
+            <input type="radio" name="digest-mode" value="full" checked> Tam Bülten (tüm haberler)
+          </label>
+          <p style="margin:0 0 0 24px;color:var(--muted);font-size:13px">Her bölümden tüm haberler</p>
+        </div>
+        <div class="field-group">
+          <label>
+            <input type="radio" name="digest-mode" value="ozet"> Öne Çıkan 2 Haber
+          </label>
+          <p style="margin:0 0 0 24px;color:var(--muted);font-size:13px">Her bölümden öne çıkan 2 haber</p>
+        </div>
 
-    <div id="preferences-section" class="card">
-      <h2>Tercihler</h2>
-
-      <h3>Bülten Formatı</h3>
-      <p>Her bölümden kaç haber almak istersiniz?</p>
-      <div class="field-group">
+        <h3 style="margin-top:30px">Bölge Tercihleri</h3>
+        <p>Hangi bölgeler hakkında haber almak istiyorsunuz?</p>
         <label>
-          <input type="radio" name="digest-mode" value="full" checked> Tam Bülten (tüm haberler)
+          <input type="checkbox" id="personalize-switch">
+          <strong>Kişiselleştir: sadece istediğim haberleri göster</strong>
         </label>
-        <p style="margin:0 0 0 24px;color:var(--muted);font-size:13px">Her bölümden tüm haberler</p>
-      </div>
-      <div class="field-group">
-        <label>
-          <input type="radio" name="digest-mode" value="ozet"> Öne Çıkan 2 Haber
-        </label>
-        <p style="margin:0 0 0 24px;color:var(--muted);font-size:13px">Her bölümden öne çıkan 2 haber</p>
-      </div>
+        <p style="margin:6px 0 0;color:var(--muted);font-size:12px">Bunu açmak seni otomatik olarak Ki Business Daily Aboneliği'ne yükseltir.</p>
+        <div id="preferences-list" style="margin-top:20px"></div>
 
-      <h3 style="margin-top:30px">Bölge Tercihleri</h3>
-      <p>Hangi bölgeler hakkında haber almak istiyorsunuz?</p>
-      <label>
-        <input type="checkbox" id="personalize-switch">
-        <strong>Kişiselleştir: sadece istediğim haberleri göster</strong>
-      </label>
-      <div id="preferences-list" style="margin-top:20px"></div>
-      <button type="button" id="btn-save-prefs" style="margin-top:20px">Kaydet</button>
+        <h3 style="margin-top:30px">İlgi Alanları</h3>
+        <p>Bölgeden bağımsız, hangi konu başlıklarıyla ilgileniyorsun? (Ekonomi, Teknoloji, Spor, Moda, Mimari vb.)</p>
+        <div id="interests-list" style="margin-top:20px"></div>
+
+        <label style="display:block;margin-top:20px">
+          <input type="checkbox" id="topic-alerts-switch">
+          <strong>Takip ettiğim konularda yeni haber çıktığında e-posta ile uyar</strong>
+        </label>
+        <p style="margin:6px 0 0;color:var(--muted);font-size:12px">Aynı konuda en fazla 20 saatte bir e-posta gönderilir.</p>
+        <button type="button" id="btn-save-prefs" style="margin-top:20px">Kaydet</button>
+      </div>
     </div>
 
-    <div class="card">
-      <h2>Veri Dışa Aktarma</h2>
-      <p>KVKK hakkı çerçevesinde tüm kişisel verilerinizi indirin.</p>
-      <button type="button" id="btn-export">Verileri İndir</button>
+    <div class="tab-panel" data-panel="reading">
+      <div id="continue-reading-card" class="card" style="display:none">
+        <h2>Kaldığın Yerden Devam Et</h2>
+        <p id="continue-reading-text" style="margin:10px 0"></p>
+        <a id="continue-reading-link" href="#">Devam Et →</a>
+      </div>
+
+      <div id="saved-articles-card" class="card">
+        <h2>Kaydedilenler</h2>
+        <p>Sonra okumak için kaydettiğin makaleler.</p>
+        <ul id="saved-articles-list" style="list-style:none;padding:0;margin-top:14px"></ul>
+        <p id="saved-articles-empty" style="color:var(--muted);font-size:13px">Henüz kaydedilen makale yok. Makale sayfalarındaki "Kaydet" butonunu kullanabilirsin.</p>
+      </div>
+
+      <div id="reading-stats-section" class="card locked-card">
+        <h2>Okuma Alışkanlıkların</h2>
+        <p>En çok hangi bölgelerden haber okuduğunu gösterir (e-postadaki linklere tıklamalarına göre).</p>
+        <div id="reading-stats-real" style="display:none">
+          <div id="reading-stats-list" style="margin-top:16px"></div>
+        </div>
+        <div id="reading-stats-locked" style="display:none">
+          <div class="locked-content">
+            <div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:3px"><span>Türkiye</span><span style="color:var(--muted)">18 okuma</span></div><div style="background:#ece5d4;height:8px;border-radius:4px;overflow:hidden"><div style="background:#7a1f1f;height:100%;width:92%"></div></div></div>
+            <div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:3px"><span>E-Ticaret</span><span style="color:var(--muted)">11 okuma</span></div><div style="background:#ece5d4;height:8px;border-radius:4px;overflow:hidden"><div style="background:#7a1f1f;height:100%;width:60%"></div></div></div>
+            <div><div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:3px"><span>Amerika</span><span style="color:var(--muted)">6 okuma</span></div><div style="background:#ece5d4;height:8px;border-radius:4px;overflow:hidden"><div style="background:#7a1f1f;height:100%;width:35%"></div></div></div>
+          </div>
+          <div class="locked-overlay">
+            <p><strong>Bu özellik Ki Business Daily üyeliğinde açılır.</strong> Hangi bölgeleri en çok okuduğunu gör.</p>
+            <button type="button" id="btn-upgrade-kbd">Ücretsiz Yükselt</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-panel" data-panel="share">
+      <div class="card">
+        <h2>Bülteni Paylaş</h2>
+        <p>Ki Business Daily'i arkadaşlarınla paylaşın. Onlar abone olduktan sonra siz her iki tarafın da tercihlerini göreceksiniz.</p>
+        <div id="referral-platforms" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:20px 0">
+          <!-- Platformlar JS tarafından doldurulacak -->
+        </div>
+        <div id="referral-msg" class="msg" style="display:none;margin-top:10px"></div>
+      </div>
+    </div>
+
+    <div class="tab-panel" data-panel="editor">
+      <div class="card">
+        <h2>İçerik Kuyruğu</h2>
+        <p>Bir makaleyi yayından gizle veya düzeltme notu ekle. Değişiklikler bir sonraki derlemede (Sabah/Akşam Ajansı) siteye yansır.</p>
+        <div id="editor-msg" class="msg" style="display:none"></div>
+        <div class="form-group">
+          <label for="editor-slug">Makale Slug'ı</label>
+          <input type="text" id="editor-slug" placeholder="sayi-11-ornek-baslik">
+        </div>
+        <div class="form-group">
+          <label for="editor-action">İşlem</label>
+          <select id="editor-action">
+            <option value="hide">Yayından Gizle</option>
+            <option value="correct">Düzeltme Notu Ekle</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editor-note">Not (isteğe bağlı)</label>
+          <textarea id="editor-note" rows="2"></textarea>
+        </div>
+        <button type="button" id="btn-editor-submit">Uygula</button>
+
+        <h3 style="margin-top:30px">Mevcut Kayıtlar</h3>
+        <ul id="editor-overrides-list" style="list-style:none;padding:0"></ul>
+      </div>
+    </div>
+
+    <div class="tab-panel" data-panel="admin">
+      <div class="card">
+        <h2>Yönetim</h2>
+        <p>Admin dashboard ve abone/rol yönetimi paneline buradan ulaşabilirsin.</p>
+        <p><a href="/app-api/admin/dashboard">Admin Dashboard →</a></p>
+        <p><a href="/app-api/admin/subscribers">Aboneler / Rol Yönetimi →</a></p>
+      </div>
+      <div class="card">
+        <h2>Abone Gözünden Gör</h2>
+        <p>Bu sayfayı farklı bir rolün gördüğü şekilde önizle (verilerin hâlâ senin, sadece arayüz simüle ediliyor).</p>
+        <select id="view-as-select" style="width:auto;display:inline-block">
+          <option value="">Kendi rolüm (Yönetici)</option>
+          <option value="newsletter">Bülten Abonesi</option>
+          <option value="kbd">KBD Abonesi</option>
+          <option value="editor">Editör</option>
+        </select>
+      </div>
     </div>
   </div>
 </main>
@@ -194,6 +354,7 @@
   var loginForm = document.getElementById('login-form');
   var loginMsg = document.getElementById('login-msg');
   var personalizeSwitch = document.getElementById('personalize-switch');
+  var topicAlertsSwitch = document.getElementById('topic-alerts-switch');
   var preferencesList = document.getElementById('preferences-list');
   var btnSavePrefs = document.getElementById('btn-save-prefs');
   var btnLogout = document.getElementById('btn-logout');
@@ -206,11 +367,54 @@
   var adminLoginMsg = document.getElementById('admin-login-msg');
   var readingStatsSection = document.getElementById('reading-stats-section');
   var readingStatsList = document.getElementById('reading-stats-list');
+  var readingStatsReal = document.getElementById('reading-stats-real');
+  var readingStatsLocked = document.getElementById('reading-stats-locked');
+  var rolePromo = document.getElementById('role-promo');
+  var rolePromoClose = document.getElementById('role-promo-close');
+  var btnUpgradeKbd = document.getElementById('btn-upgrade-kbd');
 
-  // Bolgelerin listesi
+  // D3 — Rol sekmeleri
+  var ROLE_RANK = {newsletter: 0, kbd: 1, editor: 2, admin: 3};
+  function hasAtLeast(role, min) {
+    return (ROLE_RANK[role] || 0) >= (ROLE_RANK[min] || 0);
+  }
+  document.querySelectorAll('.tab-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.remove('active'); });
+      document.querySelectorAll('.tab-panel').forEach(function(p){ p.classList.remove('active'); });
+      btn.classList.add('active');
+      var panel = document.querySelector('.tab-panel[data-panel="' + btn.dataset.tab + '"]');
+      if (panel) panel.classList.add('active');
+    });
+  });
+  var isSimulated = false;
+  if (rolePromoClose) {
+    rolePromoClose.addEventListener('click', function(){
+      rolePromo.style.display = 'none';
+      if (isSimulated) return; // simülasyon şeridini kapatmak gerçek hesabı etkilemez
+      fetch('https://daily.kibusiness.co/app-api/me/role-promo-seen', {
+        method: 'POST', credentials: 'include'
+      }).catch(function(){});
+    });
+  }
+
+  // 2026-09-05 DÜZELTME: bu liste daha önce hayali bir taksonomiydi (Türkiye/Rusya/
+  // Avrupa/Orta Doğu/Asya/Amerika/Afrika/Okyanusya/Genel) — gerçek içerik pipeline'ının
+  // kullandığı article.bolge değerleriyle (build.py:BOLGE_ORDER) HİÇ örtüşmüyordu, yani
+  // buradan kaydedilen bölge tercihleri send.py'deki dont_want filtresinde asla eşleşmiyordu.
   var BOLGE_LIST = [
-    "Türkiye", "Rusya", "Avrupa", "Orta Doğu", "Asya",
-    "Amerika", "Afrika", "Okyanusya", "Genel"
+    "Türkiye", "E-Ticaret", "Amerika", "İngiltere", "Avrupa Birliği",
+    "Çin", "Rusya", "Tayland", "BAE/MENA"
+  ];
+
+  // Owner talebi (2026-09-05) — "ilgi alanları" bölgeden AYRI bir taksonomi
+  // (topic_type='ilgi_alani', me.py:ALLOWED_TOPIC_TYPES zaten destekliyordu ama
+  // hiçbir frontend bunu hiç kullanmıyordu). 20 temel gazetecilik ilgi alanı.
+  var ILGI_ALANI_LIST = [
+    "Ekonomi", "Finans ve Borsa", "Teknoloji", "Yapay Zeka", "Girişimcilik",
+    "E-Ticaret", "Spor", "Moda", "Sağlık", "Bilim",
+    "Enerji", "Emlak", "Mimari", "Ev Ekonomisi", "Otomotiv",
+    "Turizm ve Seyahat", "Eğitim", "Hukuk ve Regülasyon", "Siyaset", "Çevre ve İklim"
   ];
 
   function showMsg(msg, isError) {
@@ -220,7 +424,9 @@
   }
 
   function checkSession() {
-    fetch('https://daily.kibusiness.co/app-api/me', {
+    var viewAs = new URLSearchParams(location.search).get('view_as') || '';
+    var meUrl = 'https://daily.kibusiness.co/app-api/me' + (viewAs ? '?view_as=' + encodeURIComponent(viewAs) : '');
+    fetch(meUrl, {
       method: 'GET',
       credentials: 'include'
     }).then(function(r){
@@ -248,48 +454,165 @@
   }
 
   function showAccount(data) {
+    var role = data.role || 'newsletter';
+    document.documentElement.setAttribute('data-role', role);
     document.getElementById('account-email').textContent = data.email;
     document.getElementById('account-status').textContent = {
       'active': 'Aktif',
       'pending': 'Beklemede',
       'unsubscribed': 'Çıkış Yaptı'
     }[data.status] || data.status;
+    document.getElementById('account-role').textContent = data.role_label || 'Bülten Abonesi';
+
+    // D3 — Sekme görünürlüğü (sunucudan gelen rol tek yetki kaynağı; JS gizlemesi
+    // yalnızca kozmetik, gerçek koruma ilgili endpoint'lerin kendisinde).
+    // D5: "Yönetim" sekmesi GERÇEK role göre kalır — admin simülasyon yaparken
+    // kendini kilitleyip simülatöre erişimini kaybetmesin diye.
+    var realRoleForAdminTab = data.real_role || role;
+    document.querySelectorAll('.tab-btn').forEach(function(btn){
+      var min = btn.getAttribute('data-min-role');
+      var exempt = (btn.dataset.tab === 'admin' || btn.dataset.tab === 'editor');
+      var effectiveRole = exempt ? realRoleForAdminTab : role;
+      btn.style.display = hasAtLeast(effectiveRole, min) ? '' : 'none';
+    });
+
+    // D5 — Simülasyon şeridi (madde 9)
+    var viewAsSelect = document.getElementById('view-as-select');
+    if (viewAsSelect && !viewAsSelect.dataset.bound) {
+      viewAsSelect.dataset.bound = '1';
+      viewAsSelect.value = new URLSearchParams(location.search).get('view_as') || '';
+      viewAsSelect.addEventListener('change', function(){
+        var v = viewAsSelect.value;
+        window.location.href = '/hesap' + (v ? '?view_as=' + encodeURIComponent(v) : '');
+      });
+    }
+    isSimulated = !!data.simulated;
+    if (data.simulated) {
+      document.getElementById('role-promo-title').textContent = 'Simülasyon modu: ' + (data.role_label || role);
+      document.getElementById('role-promo-text').textContent =
+        'Bu sayfayı "' + (data.role_label || role) + '" gözünden görüyorsun. Veriler hâlâ senin — sadece arayüz simüle ediliyor.';
+      rolePromo.style.display = 'block';
+    }
+
+    // D3 — Rol terfi kartı (tek seferlik, simülasyon modunda gösterilmez)
+    if (!data.simulated && role !== 'newsletter' && !data.role_promo_seen_at && rolePromo) {
+      document.getElementById('role-promo-title').textContent = 'Artık ' + (data.role_label || role) + 'sin!';
+      document.getElementById('role-promo-text').textContent =
+        'Yeni açılan özellikler: kişiselleştirilmiş haber akışı ve okuma alışkanlıkların "Okuma" sekmesinde seni bekliyor.';
+      rolePromo.style.display = 'block';
+    }
 
     personalizeSwitch.checked = data.personalize;
+    if (topicAlertsSwitch) topicAlertsSwitch.checked = !!data.topic_alerts_enabled;
 
     // §2: profil alanlarını doldur
     var pf = document.getElementById('profile-first-name');
     var pl = document.getElementById('profile-last-name');
     var pp = document.getElementById('profile-phone');
     var pa = document.getElementById('profile-address');
+    var pd = document.getElementById('profile-district');
+    var pc = document.getElementById('profile-city');
+    var pco = document.getElementById('profile-country');
     if (pf) pf.value = data.first_name || '';
     if (pl) pl.value = data.last_name || '';
     if (pp) pp.value = data.phone || '';
     if (pa) pa.value = data.address || '';
+    if (pd) pd.value = data.address_district || '';
+    if (pc) pc.value = data.address_city || '';
+    if (pco) pco.value = data.address_country || 'Türkiye';
+    var pbd = document.getElementById('profile-birth-date');
+    var pg = document.getElementById('profile-gender');
+    if (pbd) pbd.value = data.birth_date || '';
+    if (pg) pg.value = data.gender || '';
 
-    // Okuma alışkanlıkları — en çok okunan bölgeler
-    fetch('https://daily.kibusiness.co/app-api/me/reading-stats', {credentials: 'include'})
-      .then(function(r){ return r.ok ? r.json() : {top_topics: []}; })
-      .then(function(stats){
-        var topics = stats.top_topics || [];
-        if (topics.length === 0) {
-          readingStatsSection.style.display = 'none';
+    // Owner talebi (2026-09-05) — "Verilerim" şeffaflık özeti, KBD kilidine tabi DEĞİL
+    var summaryEl = document.getElementById('my-data-summary');
+    if (summaryEl) {
+      var addrParts = [data.address, data.address_district, data.address_city, data.address_country].filter(Boolean);
+      var interestCount = (data.preferences || []).length;
+      var rows = [
+        ['E-posta', data.email],
+        ['Ad Soyad', (data.first_name || data.last_name) ? ((data.first_name||'') + ' ' + (data.last_name||'')).trim() : '—'],
+        ['Telefon', data.phone || '—'],
+        ['Adres', addrParts.length ? addrParts.join(', ') : '—'],
+        ['Doğum Tarihi', data.birth_date || '—'],
+        ['Cinsiyet', data.gender_label || '—'],
+        ['İlgi Alanı Sayısı', interestCount],
+        ['Kayıt Tarihi', data.created_at || '—'],
+        ['Üyelik', data.role_label || '—']
+      ];
+      summaryEl.innerHTML = rows.map(function(r){
+        return '<li style="padding:5px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between">' +
+          '<span style="color:var(--muted)">' + r[0] + '</span><span>' + r[1] + '</span></li>';
+      }).join('');
+    }
+
+    // D4 — Kaldığın yerden devam et (tüm roller, kilitli değil)
+    fetch('https://daily.kibusiness.co/app-api/me/continue-reading', {credentials: 'include'})
+      .then(function(r){ return r.ok ? r.json() : {item: null}; })
+      .then(function(data){
+        var card = document.getElementById('continue-reading-card');
+        if (data.item) {
+          document.getElementById('continue-reading-text').textContent = data.item.article_slug.replace(/-/g, ' ');
+          document.getElementById('continue-reading-link').href = data.item.url;
+          card.style.display = 'block';
+        } else {
+          card.style.display = 'none';
+        }
+      }).catch(function(){});
+
+    // D4 — Kaydedilenler (tüm roller, kilitli değil)
+    fetch('https://daily.kibusiness.co/app-api/me/saved', {credentials: 'include'})
+      .then(function(r){ return r.ok ? r.json() : {items: []}; })
+      .then(function(data){
+        var items = data.items || [];
+        var list = document.getElementById('saved-articles-list');
+        var empty = document.getElementById('saved-articles-empty');
+        if (items.length === 0) {
+          list.innerHTML = '';
+          empty.style.display = 'block';
           return;
         }
-        readingStatsSection.style.display = 'block';
-        var maxScore = topics[0].score || 1;
-        var html = '';
-        topics.forEach(function(t){
-          var pct = Math.round((t.score / maxScore) * 100);
-          html += '<div style="margin-bottom:10px">' +
-            '<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:3px">' +
-            '<span>' + t.topic_key + '</span><span style="color:var(--muted)">' + t.event_count + ' okuma</span></div>' +
-            '<div style="background:#ece5d4;height:8px;border-radius:4px;overflow:hidden">' +
-            '<div style="background:#7a1f1f;height:100%;width:' + pct + '%"></div></div></div>';
-        });
-        readingStatsList.innerHTML = html;
-      })
-      .catch(function(){ readingStatsSection.style.display = 'none'; });
+        empty.style.display = 'none';
+        list.innerHTML = items.map(function(it){
+          return '<li style="padding:8px 0;border-bottom:1px solid #eee">' +
+            '<a href="' + it.url + '">' + (it.headline || it.article_slug) + '</a>' +
+            (it.bolge ? ' <span style="color:var(--muted);font-size:12px">· ' + it.bolge + '</span>' : '') +
+            '</li>';
+        }).join('');
+      }).catch(function(){});
+
+    // D3 — Okuma alışkanlıkları: KBD ve üzeri için gerçek veri, altında SAHTE/örnek
+    // önizleme + kilit (gerçek veri hiç fetch edilmez — blur CSS'i devre dışı
+    // bırakılsa bile veri sızdırılmasın diye).
+    if (hasAtLeast(role, 'kbd')) {
+      readingStatsLocked.style.display = 'none';
+      fetch('https://daily.kibusiness.co/app-api/me/reading-stats', {credentials: 'include'})
+        .then(function(r){ return r.ok ? r.json() : {top_topics: []}; })
+        .then(function(stats){
+          var topics = stats.top_topics || [];
+          if (topics.length === 0) {
+            readingStatsReal.style.display = 'none';
+            return;
+          }
+          readingStatsReal.style.display = 'block';
+          var maxScore = topics[0].score || 1;
+          var html = '';
+          topics.forEach(function(t){
+            var pct = Math.round((t.score / maxScore) * 100);
+            html += '<div style="margin-bottom:10px">' +
+              '<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:3px">' +
+              '<span>' + t.topic_key + '</span><span style="color:var(--muted)">' + t.event_count + ' okuma</span></div>' +
+              '<div style="background:#ece5d4;height:8px;border-radius:4px;overflow:hidden">' +
+              '<div style="background:#7a1f1f;height:100%;width:' + pct + '%"></div></div></div>';
+          });
+          readingStatsList.innerHTML = html;
+        })
+        .catch(function(){ readingStatsReal.style.display = 'none'; });
+    } else {
+      readingStatsReal.style.display = 'none';
+      readingStatsLocked.style.display = 'block';
+    }
 
     // F3: Set digest_mode from data (default to 'full')
     var digestMode = data.digest_mode || 'full';
@@ -298,27 +621,30 @@
       digestRadio.checked = true;
     }
 
-    // Tercihler grid'ini oluştur
-    var html = '<div class="preferences-grid">';
-    BOLGE_LIST.forEach(function(bolge){
-      var pref = data.preferences.find(p => p.topic_key === bolge);
-      var level = pref ? pref.interest_level : 'want';
-      var source = pref ? pref.source : '';
+    // Tercihler grid'ini oluştur (bölge VE ilgi alanı — 2 farklı topic_type,
+    // radio "name" çakışmasın diye önekli: aynı etiket iki listede de olabilir,
+    // ör. "E-Ticaret" hem bölge hem ilgi alanı).
+    function renderPrefGrid(list, prefix, topicType, targetEl){
+      var html = '<div class="preferences-grid">';
+      list.forEach(function(key){
+        var pref = data.preferences.find(function(p){ return p.topic_type === topicType && p.topic_key === key; });
+        var level = pref ? pref.interest_level : 'want';
+        var source = pref ? pref.source : '';
+        var radioName = prefix + ':' + key;
 
-      html += '<div class="preference-item" data-bolge="' + bolge + '">';
-      html += '<label>';
-      html += '<input type="radio" name="' + bolge + '" value="want"' + (level === 'want' ? ' checked' : '') + '> İlgili';
-      html += '</label>';
-      html += '<label>';
-      html += '<input type="radio" name="' + bolge + '" value="dont_want"' + (level === 'dont_want' ? ' checked' : '') + '> İlgili değil';
-      html += '</label>';
-      if (source === 'explicit') {
-        html += '<p style="font-size:11px;color:var(--muted);margin:5px 0">Açıkça tanımladı</p>';
-      }
+        html += '<div class="preference-item" data-topic="' + key + '">';
+        html += '<label><input type="radio" name="' + radioName + '" value="want"' + (level === 'want' ? ' checked' : '') + '> İlgili</label>';
+        html += '<label><input type="radio" name="' + radioName + '" value="dont_want"' + (level === 'dont_want' ? ' checked' : '') + '> İlgili değil</label>';
+        if (source === 'explicit') {
+          html += '<p style="font-size:11px;color:var(--muted);margin:5px 0">Açıkça tanımladı</p>';
+        }
+        html += '</div>';
+      });
       html += '</div>';
-    });
-    html += '</div>';
-    preferencesList.innerHTML = html;
+      targetEl.innerHTML = html;
+    }
+    renderPrefGrid(BOLGE_LIST, 'bolge', 'bolge', preferencesList);
+    renderPrefGrid(ILGI_ALANI_LIST, 'ilgi', 'ilgi_alani', document.getElementById('interests-list'));
 
     // Platform butonlarını oluştur (Dalga G)
     renderReferralPlatforms();
@@ -461,15 +787,20 @@
   });
 
   btnSavePrefs.addEventListener('click', function(){
+    // NOT: /me/preferences her kayıtta TÜM tercihleri (bölge + ilgi alanı) siler
+    // ve gönderilenle değiştirir — bu yüzden ikisi de AYNI istekte gönderilmeli,
+    // aksi halde diğer grid'in tercihleri kaybolur.
     var preferences = [];
     BOLGE_LIST.forEach(function(bolge){
-      var radio = document.querySelector('input[name="' + bolge + '"]:checked');
+      var radio = document.querySelector('input[name="bolge:' + bolge + '"]:checked');
       if (radio) {
-        preferences.push({
-          topic_type: 'bolge',
-          topic_key: bolge,
-          interest_level: radio.value
-        });
+        preferences.push({ topic_type: 'bolge', topic_key: bolge, interest_level: radio.value });
+      }
+    });
+    ILGI_ALANI_LIST.forEach(function(ilgi){
+      var radio = document.querySelector('input[name="ilgi:' + ilgi + '"]:checked');
+      if (radio) {
+        preferences.push({ topic_type: 'ilgi_alani', topic_key: ilgi, interest_level: radio.value });
       }
     });
 
@@ -484,11 +815,13 @@
       body: JSON.stringify({
         personalize: personalizeSwitch.checked,
         digest_mode: digestMode,
-        preferences: preferences
+        preferences: preferences,
+        topic_alerts_enabled: topicAlertsSwitch ? topicAlertsSwitch.checked : undefined
       })
     }).then(function(r){
       if (r.ok) {
         showMsg('Tercihler kaydedildi', false);
+        checkSession(); // D3 — personalize rol yükseltebilir/indirebilir, sekmeleri yenile
       } else {
         showMsg('Kaydetme hatası', true);
       }
@@ -498,6 +831,14 @@
     });
   });
 
+  if (btnUpgradeKbd) {
+    btnUpgradeKbd.addEventListener('click', function(){
+      personalizeSwitch.checked = true;
+      document.querySelector('.tab-btn[data-tab="preferences"]').click();
+      btnSavePrefs.click();
+    });
+  }
+
   var btnSaveProfile = document.getElementById('btn-save-profile');
   var profileMsg = document.getElementById('profile-msg');
   if (btnSaveProfile) {
@@ -506,6 +847,11 @@
       var last  = document.getElementById('profile-last-name').value.trim();
       var phone = document.getElementById('profile-phone').value.trim();
       var address = document.getElementById('profile-address').value.trim();
+      var district = document.getElementById('profile-district').value.trim();
+      var city = document.getElementById('profile-city').value.trim();
+      var country = document.getElementById('profile-country').value.trim();
+      var birthDate = document.getElementById('profile-birth-date').value.trim();
+      var gender = document.getElementById('profile-gender').value;
 
       function show(text, isError){
         profileMsg.textContent = text;
@@ -524,10 +870,15 @@
           first_name: first,
           last_name: last,
           phone: phone || null,
-          address: address || null
+          address: address || null,
+          address_district: district || null,
+          address_city: city || null,
+          address_country: country || null,
+          birth_date: birthDate || null,
+          gender: gender || null
         })
       }).then(function(r){
-        if (r.ok) { show('Profil kaydedildi.', false); }
+        if (r.ok) { show('Profil kaydedildi.', false); checkSession(); }
         else { show('Kaydedilemedi (' + r.status + ').', true); }
       }).catch(function(){
         show('Bağlantı hatası.', true);
@@ -576,6 +927,55 @@
       URL.revokeObjectURL(url);
     });
   });
+
+  // D6 — İçerik Kuyruğu (editör overlay yönetimi)
+  var btnEditorSubmit = document.getElementById('btn-editor-submit');
+  var editorMsg = document.getElementById('editor-msg');
+  var editorList = document.getElementById('editor-overrides-list');
+
+  function loadEditorOverrides(){
+    if (!editorList) return;
+    fetch('https://daily.kibusiness.co/app-api/editor/overrides', {credentials: 'include'})
+      .then(function(r){ return r.ok ? r.json() : {items: []}; })
+      .then(function(data){
+        var items = data.items || [];
+        if (items.length === 0) {
+          editorList.innerHTML = '<li style="color:var(--muted);font-size:13px">Kayıt yok.</li>';
+          return;
+        }
+        editorList.innerHTML = items.map(function(it){
+          return '<li style="padding:8px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center">' +
+            '<span><strong>' + it.article_slug + '</strong> — ' + (it.action === 'hide' ? 'Gizli' : 'Düzeltme') +
+            (it.note ? ' <em>(' + it.note + ')</em>' : '') + '</span>' +
+            '<button type="button" data-remove="' + it.article_slug + '" style="background:#dc3545;padding:4px 10px;font-size:11px">Kaldır</button>' +
+            '</li>';
+        }).join('');
+        editorList.querySelectorAll('button[data-remove]').forEach(function(btn){
+          btn.addEventListener('click', function(){
+            fetch('https://daily.kibusiness.co/app-api/editor/overrides/' + encodeURIComponent(btn.dataset.remove), {
+              method: 'DELETE', credentials: 'include'
+            }).then(function(){ loadEditorOverrides(); });
+          });
+        });
+      }).catch(function(){});
+  }
+  if (btnEditorSubmit) {
+    btnEditorSubmit.addEventListener('click', function(){
+      var slug = document.getElementById('editor-slug').value.trim();
+      var action = document.getElementById('editor-action').value;
+      var note = document.getElementById('editor-note').value.trim();
+      if (!slug) { editorMsg.textContent = 'Slug zorunlu.'; editorMsg.style.display = 'block'; return; }
+      fetch('https://daily.kibusiness.co/app-api/editor/overrides', {
+        method: 'POST', credentials: 'include', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({article_slug: slug, action: action, note: note || null})
+      }).then(function(r){
+        editorMsg.style.display = 'block';
+        editorMsg.textContent = r.ok ? 'Uygulandı.' : 'Hata oluştu.';
+        if (r.ok) { document.getElementById('editor-slug').value = ''; document.getElementById('editor-note').value = ''; loadEditorOverrides(); }
+      }).catch(function(){ editorMsg.style.display = 'block'; editorMsg.textContent = 'Bağlantı hatası.'; });
+    });
+    document.querySelector('.tab-btn[data-tab="editor"]').addEventListener('click', loadEditorOverrides);
+  }
 
   checkSession();
 })();

@@ -7,57 +7,72 @@ import logging
 import requests
 import csv
 import io
+import json
+import os
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Cookie, Response, Request
+from fastapi import APIRouter, HTTPException, Cookie, Response, Request, BackgroundTasks
 from fastapi.responses import HTMLResponse, StreamingResponse
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
+from pydantic import BaseModel
+from typing import Literal
 
 from ..config import get_settings
 from ..db import db_session
 from .send import get_admin_settings, render_digest_html
 from ..exports import get_subscribers_for_export, escape_csv_cell, EXPORT_COLUMNS
+from ..roles import ROLES, normalize_role, role_label, has_at_least
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def get_admin_user(kid_sess: Optional[str] = None) -> dict:
+def _require_role(kid_sess: Optional[str], minimum: str) -> dict:
     """
-    Verify session and return admin user info.
-    Raises 403 if not authenticated or not admin.
+    Ortak oturum+yetki doğrulama. KARAR HER ZAMAN `subscribers.role`'den verilir
+    (session.role/is_admin sadece login anının bir kopyasıdır ve bir admin
+    D2'de birinin rolünü sonradan değiştirirse — kullanıcı yeniden login olana
+    kadar — stale kalabilir; bu yüzden yetki kontrolünde asla kullanılmaz).
     """
     if not kid_sess:
         raise HTTPException(status_code=403, detail="Unauthorized")
+    with db_session() as conn:
+        session = conn.execute(
+            "SELECT subscriber_id FROM sessions WHERE id = ? AND expires_at > datetime('now')",
+            (kid_sess,)
+        ).fetchone()
+        if not session:
+            raise HTTPException(status_code=403, detail="Unauthorized")
+        subscriber = conn.execute(
+            "SELECT id, email, role FROM subscribers WHERE id = ?", (session['subscriber_id'],)
+        ).fetchone()
+        if not subscriber or not has_at_least(subscriber['role'], minimum):
+            raise HTTPException(status_code=403, detail="Unauthorized")
+        return {
+            'subscriber_id': subscriber['id'], 'email': subscriber['email'],
+            'role': normalize_role(subscriber['role']), 'is_admin': 1 if subscriber['role'] == 'admin' else 0,
+        }
 
+
+def get_admin_user(kid_sess: Optional[str] = None) -> dict:
+    """Verify session and return admin user info. Raises 403 if not authenticated or not admin."""
     try:
-        with db_session() as conn:
-            session = conn.execute(
-                "SELECT subscriber_id, is_admin FROM sessions WHERE id = ? AND expires_at > datetime('now')",
-                (kid_sess,)
-            ).fetchone()
-
-            if not session or not session['is_admin']:
-                raise HTTPException(status_code=403, detail="Unauthorized")
-
-            subscriber_id = session['subscriber_id']
-            subscriber = conn.execute(
-                "SELECT id, email FROM subscribers WHERE id = ?",
-                (subscriber_id,)
-            ).fetchone()
-
-            if not subscriber:
-                raise HTTPException(status_code=403, detail="Unauthorized")
-
-            return {
-                'subscriber_id': subscriber_id,
-                'email': subscriber['email'],
-                'is_admin': session['is_admin']
-            }
+        return _require_role(kid_sess, 'admin')
     except HTTPException:
         raise
     except Exception as e:
         logger.exception(f"Error verifying admin session: {e}")
+        raise HTTPException(status_code=403, detail="Unauthorized")
+
+
+def get_editor_user(kid_sess: Optional[str] = None) -> dict:
+    """D6 — Editör VEYA admin oturumu doğrular (subscribers.role >= 'editor')."""
+    try:
+        return _require_role(kid_sess, 'editor')
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception(f"Error verifying editor session: {e}")
         raise HTTPException(status_code=403, detail="Unauthorized")
 
 
@@ -525,6 +540,8 @@ async def admin_dashboard(kid_sess: Optional[str] = Cookie(None)):
             <div class="card wide-card" style="margin-top:0;">
                 <h3>Araçlar</h3>
                 <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;">
+                    <a href="/app-api/admin/subscribers" style="padding:8px 14px;background:#7a1f1f;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">Aboneler / Rol Yönetimi</a>
+                    <a href="/app-api/admin/demographics" style="padding:8px 14px;background:#7a1f1f;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">Demografik Analiz</a>
                     <a href="/app-api/admin/email-settings" style="padding:8px 14px;background:#0066cc;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">E-posta Ayarları</a>
                     <a href="/app-api/admin/export/subscribers.csv" style="padding:8px 14px;background:#0066cc;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">CSV İndir</a>
                     <a href="/app-api/admin/export/subscribers.xlsx" style="padding:8px 14px;background:#0066cc;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">Excel İndir</a>
@@ -755,13 +772,17 @@ async def save_email_settings(request: Request, kid_sess: Optional[str] = Cookie
 
 
 @router.get('/admin/email-preview')
-async def preview_email(kid_sess: Optional[str] = Cookie(None)):
+async def preview_email(view_as_role: str = "", kid_sess: Optional[str] = Cookie(None)):
     """
     E-posta önizlemesi.
     Son yayınlanan edition'ı kullanarak önizleme oluştur.
     send_log'a YAZMAZ.
+
+    D5 (madde 9) — ?view_as_role=newsletter|kbd|editor|admin ile "abone gözünden gör"
+    simülasyonu: hangi role_label/CTA/editör şeridinin gittiğini admin görebilir.
     """
     admin = get_admin_user(kid_sess)
+    simulated_role = view_as_role if view_as_role in ROLES else None
 
     settings = get_settings()
 
@@ -786,7 +807,7 @@ async def preview_email(kid_sess: Optional[str] = Cookie(None)):
         # GERÇEK digest şablonunu, GERÇEK içerikle render et (send_log'a yazmadan,
         # mail göndermeden). subscriber_id=None → personalize/digest_mode kapalı,
         # tam ("full") içerik gösterilir — admin ne gittiğini tam görsün.
-        html = render_digest_html(edition_data, subscriber_id=None, edition_issue=issue)
+        html = render_digest_html(edition_data, subscriber_id=None, edition_issue=issue, role_override=simulated_role)
         return HTMLResponse(content=html)
 
     except Exception as e:
@@ -915,3 +936,579 @@ async def export_subscribers_xlsx(kid_sess: Optional[str] = Cookie(None)):
     except Exception as e:
         logger.exception(f"Error exporting subscribers to xlsx: {e}")
         raise HTTPException(status_code=500, detail="Dışa aktarma başarısız")
+
+
+# ============================================================================
+# D2 — Abone listesi + satır bazlı rol yönetimi + denetim kaydı
+# ============================================================================
+
+class RoleChangeRequest(BaseModel):
+    role: Literal["newsletter", "kbd", "editor", "admin"]
+    reason: Optional[str] = None
+
+
+def _query_subscribers(conn, page: int, per_page: int, q: str, role_filter: str):
+    where = []
+    params: list = []
+    if q:
+        where.append("(email LIKE ? OR first_name LIKE ? OR last_name LIKE ?)")
+        like = f"%{q}%"
+        params += [like, like, like]
+    if role_filter and role_filter in ROLES:
+        where.append("role = ?")
+        params.append(role_filter)
+    where_sql = f"WHERE {' AND '.join(where)}" if where else ""
+
+    total = conn.execute(
+        f"SELECT COUNT(*) as cnt FROM subscribers {where_sql}", params
+    ).fetchone()['cnt']
+
+    rows = conn.execute(
+        f"""SELECT id, email, first_name, last_name, status, role, created_at
+              FROM subscribers {where_sql}
+             ORDER BY id DESC LIMIT ? OFFSET ?""",
+        params + [per_page, max(0, (page - 1) * per_page)]
+    ).fetchall()
+
+    return total, rows
+
+
+@router.get('/admin/subscribers.json')
+async def list_subscribers_json(
+    page: int = 1, per_page: int = 50, q: str = "", role: str = "",
+    kid_sess: Optional[str] = Cookie(None)
+):
+    """D2 — Abone listesi, JSON (tablo JS'i için)."""
+    get_admin_user(kid_sess)
+    per_page = max(1, min(per_page, 200))
+    page = max(1, page)
+
+    with db_session() as conn:
+        total, rows = _query_subscribers(conn, page, per_page, q.strip(), role.strip())
+
+    return {
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+        "items": [
+            {
+                "id": r["id"], "email": r["email"],
+                "first_name": r["first_name"] or "", "last_name": r["last_name"] or "",
+                "status": r["status"], "role": normalize_role(r["role"]),
+                "role_label": role_label(r["role"]), "created_at": r["created_at"],
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get('/admin/subscribers')
+async def list_subscribers_page(
+    page: int = 1, per_page: int = 50, q: str = "", role: str = "",
+    kid_sess: Optional[str] = Cookie(None)
+):
+    """D2 — Abone listesi + satır bazlı rol dropdown'u (sunucu-render HTML)."""
+    admin = get_admin_user(kid_sess)
+    per_page = max(1, min(per_page, 200))
+    page = max(1, page)
+
+    with db_session() as conn:
+        total, rows = _query_subscribers(conn, page, per_page, q.strip(), role.strip())
+
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    role_options = "".join(f'<option value="{r}">{role_label(r)}</option>' for r in ROLES)
+
+    rows_html = ""
+    for r in rows:
+        name = f"{r['first_name'] or ''} {r['last_name'] or ''}".strip() or "—"
+        current_role = normalize_role(r['role'])
+        opts = "".join(
+            f'<option value="{rl}"{" selected" if rl == current_role else ""}>{role_label(rl)}</option>'
+            for rl in ROLES
+        )
+        rows_html += f"""
+            <tr data-sub-id="{r['id']}">
+                <td>{r['id']}</td>
+                <td>{r['email']}</td>
+                <td>{name}</td>
+                <td>{r['status']}</td>
+                <td>
+                    <select class="role-select" data-sub-id="{r['id']}" data-current="{current_role}">
+                        {opts}
+                    </select>
+                </td>
+                <td><span class="role-save-msg" id="msg-{r['id']}"></span></td>
+            </tr>
+        """
+
+    html = f"""
+    <!DOCTYPE html>
+    <html lang="tr">
+    <head>
+        <meta charset="UTF-8">
+        <title>Aboneler / Rol Yönetimi — Ki Daily Admin</title>
+        <style>
+            body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:#f5f5f5; margin:0; padding:20px; }}
+            .card {{ background:#fff; border-radius:8px; padding:20px; max-width:1100px; margin:0 auto 20px; box-shadow:0 1px 3px rgba(0,0,0,.1); }}
+            h1 {{ font-size:20px; margin:0 0 4px; }}
+            .back {{ font-size:13px; color:#0066cc; text-decoration:none; }}
+            table {{ width:100%; border-collapse:collapse; margin-top:14px; font-size:13px; }}
+            th, td {{ text-align:left; padding:8px 10px; border-bottom:1px solid #eee; }}
+            th {{ color:#666; text-transform:uppercase; font-size:11px; letter-spacing:.04em; }}
+            select.role-select {{ padding:4px 6px; border-radius:4px; border:1px solid #ccc; font-size:13px; }}
+            .role-save-msg {{ font-size:12px; color:#0a0; }}
+            .role-save-msg.err {{ color:#a00; }}
+            .filters {{ display:flex; gap:10px; margin-top:10px; }}
+            .filters input, .filters select {{ padding:6px 8px; border:1px solid #ccc; border-radius:4px; font-size:13px; }}
+            .pager {{ margin-top:14px; font-size:13px; display:flex; gap:10px; align-items:center; }}
+            .pager a {{ color:#0066cc; text-decoration:none; }}
+        </style>
+    </head>
+    <body>
+        <div class="card">
+            <a href="/app-api/admin/dashboard" class="back">&larr; Dashboard'a dön</a>
+            <h1>Aboneler / Rol Yönetimi</h1>
+            <p style="color:#666;font-size:13px;">Toplam {total} abone. Rol değişiklikleri denetim kaydına ({total} kayıt değil, ayrı bir günlük) yazılır.</p>
+            <form class="filters" method="get">
+                <input type="text" name="q" placeholder="E-posta / isim ara" value="{q}">
+                <select name="role">
+                    <option value="">Tüm roller</option>
+                    {role_options}
+                </select>
+                <button type="submit">Filtrele</button>
+            </form>
+            <table>
+                <thead>
+                    <tr><th>ID</th><th>E-posta</th><th>Ad Soyad</th><th>Durum</th><th>Rol</th><th></th></tr>
+                </thead>
+                <tbody>
+                    {rows_html}
+                </tbody>
+            </table>
+            <div class="pager">
+                <span>Sayfa {page} / {total_pages}</span>
+                {f'<a href="?page={page-1}&per_page={per_page}&q={q}&role={role}">&larr; Önceki</a>' if page > 1 else ''}
+                {f'<a href="?page={page+1}&per_page={per_page}&q={q}&role={role}">Sonraki &rarr;</a>' if page < total_pages else ''}
+            </div>
+        </div>
+        <script>
+        document.querySelectorAll('.role-select').forEach(function(sel){{
+            sel.addEventListener('change', function(){{
+                var subId = sel.getAttribute('data-sub-id');
+                var newRole = sel.value;
+                var msg = document.getElementById('msg-' + subId);
+                msg.textContent = 'Kaydediliyor…';
+                msg.classList.remove('err');
+                fetch('/app-api/admin/subscribers/' + subId + '/role', {{
+                    method: 'PUT',
+                    headers: {{'Content-Type': 'application/json'}},
+                    credentials: 'include',
+                    body: JSON.stringify({{role: newRole}})
+                }}).then(function(r){{
+                    if (!r.ok) return r.json().then(function(e){{ throw new Error(e.detail || 'Hata'); }});
+                    return r.json();
+                }}).then(function(data){{
+                    msg.textContent = 'Kaydedildi ✓';
+                    sel.setAttribute('data-current', newRole);
+                    setTimeout(function(){{ msg.textContent = ''; }}, 2500);
+                }}).catch(function(e){{
+                    msg.textContent = e.message || 'Hata';
+                    msg.classList.add('err');
+                    sel.value = sel.getAttribute('data-current');
+                }});
+            }});
+        }});
+        </script>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=html)
+
+
+@router.put('/admin/subscribers/{subscriber_id}/role')
+async def update_subscriber_role(
+    subscriber_id: int, req: RoleChangeRequest,
+    kid_sess: Optional[str] = Cookie(None)
+):
+    """D2 — Bir abonenin rolünü değiştir. Admin kendi rolünü düşüremez (self-lockout koruması)."""
+    admin = get_admin_user(kid_sess)
+
+    if subscriber_id == admin['subscriber_id'] and req.role != 'admin':
+        raise HTTPException(status_code=403, detail="Kendi admin rolünüzü düşüremezsiniz")
+
+    try:
+        with db_session() as conn:
+            current = conn.execute(
+                "SELECT role FROM subscribers WHERE id = ?", (subscriber_id,)
+            ).fetchone()
+            if not current:
+                raise HTTPException(status_code=404, detail="Abone bulunamadı")
+
+            old_role = normalize_role(current['role'])
+            new_role = req.role
+            if old_role == new_role:
+                return {"ok": True, "old_role": old_role, "new_role": new_role, "unchanged": True}
+
+            conn.execute(
+                "UPDATE subscribers SET role = ?, updated_at = datetime('now') WHERE id = ?",
+                (new_role, subscriber_id)
+            )
+            conn.execute(
+                """INSERT INTO role_changes
+                       (subscriber_id, old_role, new_role, changed_by, reason, source)
+                   VALUES (?, ?, ?, ?, ?, 'admin_ui')""",
+                (subscriber_id, old_role, new_role, admin['subscriber_id'], req.reason)
+            )
+
+        logger.info(
+            f"Admin {admin['email']} changed role of subscriber {subscriber_id}: "
+            f"{old_role} -> {new_role}"
+        )
+        return {"ok": True, "old_role": old_role, "new_role": new_role}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception(f"Error updating role for subscriber {subscriber_id}: {e}")
+        raise HTTPException(status_code=500, detail="Rol güncelleme hatası")
+
+
+@router.get('/admin/role-changes')
+async def list_role_changes(
+    subscriber_id: Optional[int] = None, limit: int = 100,
+    kid_sess: Optional[str] = Cookie(None)
+):
+    """D2 — Rol değişikliği denetim kaydı."""
+    get_admin_user(kid_sess)
+    limit = max(1, min(limit, 500))
+
+    where = "WHERE rc.subscriber_id = ?" if subscriber_id else ""
+    params = [subscriber_id] if subscriber_id else []
+
+    with db_session() as conn:
+        rows = conn.execute(
+            f"""SELECT rc.id, rc.subscriber_id, s.email as subscriber_email,
+                       rc.old_role, rc.new_role, rc.reason, rc.source, rc.created_at,
+                       a.email as changed_by_email
+                  FROM role_changes rc
+                  LEFT JOIN subscribers s ON s.id = rc.subscriber_id
+                  LEFT JOIN subscribers a ON a.id = rc.changed_by
+                 {where}
+                 ORDER BY rc.created_at DESC LIMIT ?""",
+            params + [limit]
+        ).fetchall()
+
+    return {"items": [dict(r) for r in rows]}
+
+
+# ============================================================================
+# D6 (madde 4, hafifletilmiş) — Editöryel "yayından kaldır/düzelt" overlay
+#
+# Yayın ÖNCESİ onay kuyruğu YERİNE, yayın SONRASI editöryel kontrol: build.py'nin
+# "üret→anında yayınla" ana akışına (Hermes pipeline ile sıkı entegre) dokunmadan,
+# editör bir sonraki build'de (veya istemci-tarafı kontrol ile anında) makaleyi
+# gizleyebilir/not düşebilir. Overrides hem DB'de hem `api/data/editorial_overrides.json`
+# dosyasında tutulur — generator (host'ta çalışır) o dosyayı best-effort okur.
+# ============================================================================
+
+def _overrides_json_path() -> str:
+    settings = get_settings()
+    return os.path.join(os.path.dirname(settings.DB_PATH), 'editorial_overrides.json')
+
+
+def _rewrite_overrides_json(conn) -> None:
+    rows = conn.execute(
+        "SELECT article_slug, action, note FROM editorial_overrides"
+    ).fetchall()
+    data = {r['article_slug']: {'action': r['action'], 'note': r['note']} for r in rows}
+    try:
+        with open(_overrides_json_path(), 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        logger.warning(f"editorial_overrides.json yazılamadı: {e}")
+
+
+class EditorOverrideRequest(BaseModel):
+    article_slug: str
+    action: Literal["hide", "correct"] = "hide"
+    note: Optional[str] = None
+
+
+@router.get('/editor/overrides')
+async def list_editor_overrides(kid_sess: Optional[str] = Cookie(None)):
+    """D6 — Mevcut editöryel gizleme/düzeltme kayıtları (editör+)."""
+    get_editor_user(kid_sess)
+    with db_session() as conn:
+        rows = conn.execute(
+            "SELECT article_slug, action, note, created_at FROM editorial_overrides ORDER BY created_at DESC"
+        ).fetchall()
+    return {"items": [dict(r) for r in rows]}
+
+
+@router.post('/editor/overrides')
+async def create_editor_override(req: EditorOverrideRequest, kid_sess: Optional[str] = Cookie(None)):
+    """D6 — Bir makaleyi yayından gizle veya düzeltme notu ekle (editör+)."""
+    editor = get_editor_user(kid_sess)
+    if not all(c.isalnum() or c in '-_' for c in req.article_slug):
+        raise HTTPException(status_code=400, detail="Geçersiz slug")
+
+    with db_session() as conn:
+        conn.execute(
+            """INSERT INTO editorial_overrides (article_slug, action, note, created_by)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT (article_slug) DO UPDATE SET
+                   action=excluded.action, note=excluded.note,
+                   created_by=excluded.created_by, updated_at=datetime('now')""",
+            (req.article_slug, req.action, req.note, editor['subscriber_id'])
+        )
+        _rewrite_overrides_json(conn)
+
+    logger.info(f"Editor {editor['email']} set override on {req.article_slug}: {req.action}")
+    return {"ok": True}
+
+
+@router.delete('/editor/overrides/{article_slug}')
+async def delete_editor_override(article_slug: str, kid_sess: Optional[str] = Cookie(None)):
+    """D6 — Gizleme/düzeltme kaydını kaldır (editör+)."""
+    get_editor_user(kid_sess)
+    with db_session() as conn:
+        conn.execute("DELETE FROM editorial_overrides WHERE article_slug = ?", (article_slug,))
+        _rewrite_overrides_json(conn)
+    return {"ok": True}
+
+
+@router.get('/internal/editorial-overrides.json')
+async def public_editorial_overrides():
+    """
+    D6 — Herkese açık, salt-okunur. `base.html`'in istemci tarafında gizlenen
+    makaleleri anında (bir sonraki build'i beklemeden) fark etmesi için.
+    """
+    try:
+        with db_session() as conn:
+            rows = conn.execute(
+                "SELECT article_slug, action, note FROM editorial_overrides"
+            ).fetchall()
+        return {r['article_slug']: {'action': r['action'], 'note': r['note']} for r in rows}
+    except Exception as e:
+        logger.exception(f"Error fetching editorial overrides: {e}")
+        return {}
+
+
+# ============================================================================
+# D6 (madde 13, hafifletilmiş) — E-posta tabanlı konu uyarısı
+# Gerçek push/WebSocket YOK (Celery/Redis yasak) — generator, build sonrası bu
+# endpoint'i çağırır, BackgroundTasks ile abone başına en fazla 3 makalelik
+# tek bir e-posta gönderilir (20 saatte bir aynı konuda tekrar gönderilmez).
+# ============================================================================
+
+class TopicAlertArticle(BaseModel):
+    slug: str
+    headline: str
+    bolge: Optional[str] = None
+    url: str
+
+
+class TopicAlertRequest(BaseModel):
+    edition_issue: int
+    articles: list[TopicAlertArticle]
+
+
+def _send_topic_alerts(edition_issue: int, articles: list):
+    from ..mailer import send_email
+
+    by_bolge: dict = {}
+    for a in articles:
+        by_bolge.setdefault(a.bolge or 'Genel', []).append(a)
+
+    with db_session() as conn:
+        subscribers = conn.execute("""
+            SELECT DISTINCT s.id, s.email, s.first_name
+              FROM subscribers s
+              JOIN subscriber_preferences sp ON sp.subscriber_id = s.id
+             WHERE s.status = 'active' AND s.topic_alerts_enabled = 1
+               AND sp.interest_level = 'want' AND sp.topic_key IN ({})
+        """.format(','.join('?' * len(by_bolge))), list(by_bolge.keys())).fetchall()
+
+        for sub in subscribers:
+            recent = conn.execute(
+                "SELECT 1 FROM topic_alert_log WHERE subscriber_id = ? AND sent_at > datetime('now', '-20 hours') LIMIT 1",
+                (sub['id'],)
+            ).fetchone()
+            if recent:
+                continue
+
+            prefs = conn.execute(
+                "SELECT topic_key FROM subscriber_preferences WHERE subscriber_id = ? AND interest_level = 'want'",
+                (sub['id'],)
+            ).fetchall()
+            wanted = {p['topic_key'] for p in prefs}
+            matched = []
+            for bolge, arts in by_bolge.items():
+                if bolge in wanted:
+                    matched.extend(arts)
+            matched = matched[:3]
+            if not matched:
+                continue
+
+            items_html = "".join(
+                f'<li><a href="{a.url}">{a.headline}</a></li>' for a in matched
+            )
+            html_body = f"""
+            <h2>Takip Ettiğin Konularda Yeni Haberler</h2>
+            <p>{sub['first_name'] or ''} merhaba, ilgilendiğin bölgelerde yeni haberler yayınlandı:</p>
+            <ul>{items_html}</ul>
+            <p><a href="https://daily.kibusiness.co/sayi/{edition_issue}.html">Sayı {edition_issue}'ı gör →</a></p>
+            """
+            try:
+                if send_email(recipient=sub['email'], subject="Ki Business Daily — Takip Ettiğin Konularda Yeni Haberler", html_body=html_body):
+                    conn.execute(
+                        "INSERT INTO topic_alert_log (subscriber_id, topic_key, edition_issue) VALUES (?, ?, ?)",
+                        (sub['id'], list(wanted & set(by_bolge.keys()))[0], edition_issue)
+                    )
+            except Exception as e:
+                logger.warning(f"Topic alert gönderilemedi ({sub['email']}): {e}")
+
+
+@router.post('/internal/topic-alert')
+async def topic_alert(req: TopicAlertRequest, background_tasks: BackgroundTasks, request: Request):
+    """D6 — generator, her build sonrası bu endpoint'i çağırır (X-Internal-Token header korumalı,
+    /internal/edition-published ile aynı konvansiyon)."""
+    settings = get_settings()
+    if request.headers.get("X-Internal-Token") != settings.INTERNAL_TOKEN:
+        raise HTTPException(status_code=403, detail="Unauthorized")
+
+    background_tasks.add_task(_send_topic_alerts, req.edition_issue, req.articles)
+    return {"ok": True}
+
+
+# ============================================================================
+# Demografik analiz (2026-09-05, owner talebi) — "hangi kitle neyle ilgileniyor"
+# ============================================================================
+
+GENDER_LABELS_TR = {'kadin': 'Kadın', 'erkek': 'Erkek', 'diger': 'Diğer',
+                     'belirtmek_istemiyorum': 'Belirtmek istemiyorum', None: 'Belirtilmemiş', '': 'Belirtilmemiş'}
+
+
+def _age_bucket(birth_date: Optional[str]) -> str:
+    if not birth_date:
+        return 'Belirtilmemiş'
+    try:
+        year = int(birth_date[:4])
+        age = datetime.now().year - year
+        if age < 18: return '<18'
+        if age <= 24: return '18-24'
+        if age <= 34: return '25-34'
+        if age <= 44: return '35-44'
+        if age <= 54: return '45-54'
+        if age <= 64: return '55-64'
+        return '65+'
+    except Exception:
+        return 'Belirtilmemiş'
+
+
+@router.get('/admin/demographics')
+async def demographics_page(kid_sess: Optional[str] = Cookie(None)):
+    """
+    Demografik dağılım + ilgi alanı çapraz tablosu. Sadece cinsiyet/doğum tarihi
+    VERMİŞ ve en az bir 'want' tercihi olan aboneler tabloya girer (KVKK: veri
+    vermeyenler zorla sınıflandırılmaz, 'Belirtilmemiş' grubunda toplanır).
+    """
+    admin = get_admin_user(kid_sess)
+
+    with db_session() as conn:
+        subs = conn.execute(
+            "SELECT id, gender, birth_date FROM subscribers WHERE status IN ('active','pending')"
+        ).fetchall()
+        prefs = conn.execute(
+            """SELECT subscriber_id, topic_type, topic_key FROM subscriber_preferences
+                WHERE interest_level = 'want'"""
+        ).fetchall()
+
+    sub_meta = {}
+    for s in subs:
+        sub_meta[s['id']] = {
+            'gender_label': GENDER_LABELS_TR.get(s['gender'], 'Belirtilmemiş'),
+            'age_bucket': _age_bucket(s['birth_date']),
+        }
+
+    gender_counts: dict = {}
+    age_counts: dict = {}
+    for meta in sub_meta.values():
+        gender_counts[meta['gender_label']] = gender_counts.get(meta['gender_label'], 0) + 1
+        age_counts[meta['age_bucket']] = age_counts.get(meta['age_bucket'], 0) + 1
+
+    # topic_key -> {gender_label: count}, topic_key -> {age_bucket: count}
+    topic_gender: dict = {}
+    topic_age: dict = {}
+    topic_total: dict = {}
+    for p in prefs:
+        meta = sub_meta.get(p['subscriber_id'])
+        if not meta:
+            continue
+        key = f"{p['topic_type']}:{p['topic_key']}"
+        topic_total[key] = topic_total.get(key, 0) + 1
+        topic_gender.setdefault(key, {})
+        topic_gender[key][meta['gender_label']] = topic_gender[key].get(meta['gender_label'], 0) + 1
+        topic_age.setdefault(key, {})
+        topic_age[key][meta['age_bucket']] = topic_age[key].get(meta['age_bucket'], 0) + 1
+
+    sorted_topics = sorted(topic_total.items(), key=lambda kv: kv[1], reverse=True)
+
+    def _dist_html(d: dict) -> str:
+        parts = sorted(d.items(), key=lambda kv: kv[1], reverse=True)
+        return ", ".join(f"{k}: {v}" for k, v in parts)
+
+    rows_html = "".join(
+        f"""<tr>
+            <td>{key.split(':', 1)[1]}</td>
+            <td>{key.split(':', 1)[0]}</td>
+            <td>{total}</td>
+            <td style="font-size:12px">{_dist_html(topic_gender.get(key, {}))}</td>
+            <td style="font-size:12px">{_dist_html(topic_age.get(key, {}))}</td>
+        </tr>"""
+        for key, total in sorted_topics
+    )
+
+    gender_summary = "".join(f"<li>{k}: <strong>{v}</strong></li>" for k, v in sorted(gender_counts.items(), key=lambda kv: -kv[1]))
+    age_summary = "".join(f"<li>{k}: <strong>{v}</strong></li>" for k, v in sorted(age_counts.items(), key=lambda kv: -kv[1]))
+
+    html = f"""
+    <!DOCTYPE html>
+    <html lang="tr">
+    <head>
+        <meta charset="UTF-8">
+        <title>Demografik Analiz — Ki Daily Admin</title>
+        <style>
+            body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:#f5f5f5; margin:0; padding:20px; }}
+            .card {{ background:#fff; border-radius:8px; padding:20px; max-width:1100px; margin:0 auto 20px; box-shadow:0 1px 3px rgba(0,0,0,.1); }}
+            h1 {{ font-size:20px; margin:0 0 4px; }}
+            .back {{ font-size:13px; color:#0066cc; text-decoration:none; }}
+            table {{ width:100%; border-collapse:collapse; margin-top:14px; font-size:13px; }}
+            th, td {{ text-align:left; padding:8px 10px; border-bottom:1px solid #eee; vertical-align:top; }}
+            th {{ color:#666; text-transform:uppercase; font-size:11px; letter-spacing:.04em; }}
+            ul {{ margin:8px 0 0; padding-left:18px; }}
+            .two-col {{ display:flex; gap:20px; flex-wrap:wrap; }}
+            .two-col > div {{ flex:1; min-width:200px; }}
+        </style>
+    </head>
+    <body>
+        <div class="card">
+            <a href="/app-api/admin/dashboard" class="back">&larr; Dashboard'a dön</a>
+            <h1>Demografik Analiz — Hangi Kitle Neyle İlgileniyor</h1>
+            <p style="color:#666;font-size:13px;">Sadece cinsiyet/doğum tarihi belirtmiş ve en az bir "ilgileniyorum" tercihi olan aboneler ilgi alanı tablosuna dahildir.</p>
+            <div class="two-col">
+                <div><h3>Cinsiyet Dağılımı</h3><ul>{gender_summary or '<li>Veri yok</li>'}</ul></div>
+                <div><h3>Yaş Grubu Dağılımı</h3><ul>{age_summary or '<li>Veri yok</li>'}</ul></div>
+            </div>
+        </div>
+        <div class="card">
+            <h2>İlgi Alanı × Demografi</h2>
+            <table>
+                <thead><tr><th>Konu</th><th>Tip</th><th>Toplam İlgi</th><th>Cinsiyet Dağılımı</th><th>Yaş Dağılımı</th></tr></thead>
+                <tbody>{rows_html or '<tr><td colspan="5">Henüz yeterli veri yok.</td></tr>'}</tbody>
+            </table>
+        </div>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=html)

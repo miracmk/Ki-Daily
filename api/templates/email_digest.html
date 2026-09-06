@@ -44,6 +44,20 @@
     <p style="margin:5px 0 0;text-align:center;font-family:Georgia,serif;font-style:italic;font-size:12.5px;color:#5a5347;">Sayı {{ edition_issue }} · Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi</p>
   </td></tr>
 
+  {% if theme_title %}
+  <!-- Günün teması -->
+  <tr><td style="padding:0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#7a1f1f;">
+      <tr><td align="center" style="padding:10px 30px;">
+        <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase;color:#f5ede0;">{{ theme_emoji }} {{ theme_title }}</p>
+        {% if theme_tagline %}
+        <p style="margin:3px 0 0;font-family:Georgia,serif;font-style:italic;font-size:12px;color:#e6d4c8;">{{ theme_tagline }}</p>
+        {% endif %}
+      </td></tr>
+    </table>
+  </td></tr>
+  {% endif %}
+
   <!-- Selamlama -->
   <tr><td style="padding:20px 30px 6px;">
     <p style="margin:0;font-family:Georgia,serif;font-size:16px;line-height:1.6;color:#332f28;">{{ greeting }}</p>
@@ -127,6 +141,18 @@
             <a href="{{ hesap_url }}" style="display:inline-block;padding:9px 18px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:bold;color:#fff;text-decoration:none;">Kayıt Ol / Özelleştir</a>
           </td>
         </tr></table>
+      </td></tr>
+    </table>
+  </td></tr>
+  {% endif %}
+
+  {% if show_editor_bar %}
+  <!-- D5 — Editör/admin araç şeridi -->
+  <tr><td style="padding:20px 30px 0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2efe6;border:1px solid #d8cfba;">
+      <tr><td style="padding:10px 16px;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#5a5347;">
+        <strong>{{ role_label }} görünümü —</strong> Bu sayıda bir düzeltme mi gerekiyor?
+        <a href="{{ hesap_url }}" style="color:#7a1f1f;font-weight:bold;">Yönetim panelinden</a> makaleleri gözden geçirebilirsin.
       </td></tr>
     </table>
   </td></tr>

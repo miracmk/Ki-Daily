@@ -93,6 +93,48 @@ def init_db():
         _ensure_column(conn, 'subscribers', 'phone',      'phone TEXT')
         _ensure_column(conn, 'subscribers', 'address',    'address TEXT')
 
+        # Dalga D1 — Rol modeli (idempotent). CHECK eklenemez (SQLite kısıtı),
+        # doğrulama api/app/roles.py + Pydantic seviyesinde. SQLite ALTER TABLE
+        # ADD COLUMN sabit (non-NULL) DEFAULT ile NOT NULL kabul eder.
+        _ensure_column(conn, 'subscribers', 'role', "role TEXT NOT NULL DEFAULT 'newsletter'")
+        _ensure_column(conn, 'sessions',    'role', "role TEXT NOT NULL DEFAULT 'newsletter'")
+        _ensure_column(conn, 'subscribers', 'role_promo_seen_at', 'role_promo_seen_at TEXT')
+
+        # D6 — Konu bazlı uyarı opt-in (idempotent, varsayılan KAPALI)
+        _ensure_column(conn, 'subscribers', 'topic_alerts_enabled', 'topic_alerts_enabled INTEGER NOT NULL DEFAULT 0')
+
+        # Tek adım abonelik (2026-09-05, owner talebi) — yapılandırılmış adres alanları.
+        # Eski `address` kolonu "sokak / açık adres" anlamına daralıyor, retroaktif
+        # veri kaybı yok (mevcut serbest metin adresler orada kalır).
+        _ensure_column(conn, 'subscribers', 'address_district', 'address_district TEXT')  # ilçe
+        _ensure_column(conn, 'subscribers', 'address_city', 'address_city TEXT')          # il
+        _ensure_column(conn, 'subscribers', 'address_country', 'address_country TEXT')    # ülke
+
+        # Demografik veri (2026-09-05, owner talebi) — hangi kitle neyle ilgileniyor analizi için.
+        # İkisi de isteğe bağlı, CHECK yok (SQLite ALTER kısıtı), doğrulama Pydantic'te.
+        _ensure_column(conn, 'subscribers', 'birth_date', 'birth_date TEXT')  # YYYY-MM-DD
+        _ensure_column(conn, 'subscribers', 'gender', 'gender TEXT')
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_subscribers_role ON subscribers(role)")
+
+        # Tek seferlik backfill — schema_meta ile korumalı, idempotent.
+        # personalize=1 → role='kbd' (mevcut KBD aboneleri); admin e-postası → role='admin'.
+        already = conn.execute(
+            "SELECT value FROM schema_meta WHERE key='role_backfill_v1'"
+        ).fetchone()
+        if not already:
+            conn.execute(
+                "UPDATE subscribers SET role='kbd' WHERE personalize=1 AND role='newsletter'"
+            )
+            if settings.ADMIN_EMAIL:
+                conn.execute(
+                    "UPDATE subscribers SET role='admin' WHERE lower(email)=lower(?)",
+                    (settings.ADMIN_EMAIL,)
+                )
+            conn.execute(
+                "INSERT INTO schema_meta(key, value) VALUES('role_backfill_v1', 'done')"
+            )
+            logger.info("Rol backfill (role_backfill_v1) uygulandı")
+
         conn.commit()
         logger.info("Database schema initialized")
 
