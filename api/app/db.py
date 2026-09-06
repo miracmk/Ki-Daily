@@ -116,6 +116,19 @@ def init_db():
         _ensure_column(conn, 'subscribers', 'gender', 'gender TEXT')
         conn.execute("CREATE INDEX IF NOT EXISTS idx_subscribers_role ON subscribers(role)")
 
+        # Canlı döviz barı (Dalga 2) — frankfurter.dev'den çekilen son başarılı
+        # kurların yedeği. Upstream düşerse bar boş kalmasın diye bu tablodaki
+        # son değer servis edilir (bkz. routers/public.py:get_fx).
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS fx_rates (
+                base TEXT NOT NULL,
+                quote TEXT NOT NULL,
+                rate REAL NOT NULL,
+                fetched_at TEXT NOT NULL,
+                PRIMARY KEY (base, quote)
+            )
+        """)
+
         # Tek seferlik backfill — schema_meta ile korumalı, idempotent.
         # personalize=1 → role='kbd' (mevcut KBD aboneleri); admin e-postası → role='admin'.
         already = conn.execute(

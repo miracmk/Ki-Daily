@@ -571,3 +571,62 @@
     }
   }, 30000);
 })();
+
+/* ===================== Ek talep 1 — canlı döviz barı ===================== */
+(function(){
+  var bar = document.getElementById('fx-bar');
+  if (!bar) return;
+
+  // Referans döviz tahmini: (1) localStorage'daki elle seçim, (2) tarayıcı
+  // saat dilimi (kaba ama izinsiz/sürtünmesiz bir geolocation vekili —
+  // navigator.geolocation izin pop-up'ı ziyaretçide sürtünme yaratacağı için
+  // bilinçli olarak KULLANILMIYOR), (3) varsayılan TRY.
+  // NOT: RUB/AED, ECB referans listesinde olmadığı için frankfurter.dev
+  // desteklemiyor (backend doğruladı) — bu yüzden Rusya/BAE saat dilimleri
+  // burada eşlenmiyor; guessCurrency() sonunda TRY'ye düşer, bar yine de
+  // USD/EUR/GBP/CNY gösterir (boş kalmaz).
+  var TZ_CURRENCY = {
+    'Europe/London': 'GBP',
+    'Asia/Shanghai': 'CNY', 'Asia/Chongqing': 'CNY', 'Asia/Urumqi': 'CNY'
+  };
+  function guessCurrency(){
+    try {
+      var saved = localStorage.getItem('ki-fx-base');
+      if (saved) return saved;
+    } catch(e){}
+    try {
+      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      // Türkiye Euro Bölgesi'nde DEĞİL — jenerik "Europe/* → EUR" kuralına
+      // düşmeden önce açıkça TRY'ye eşlenmeli (asıl hedef kitle burada,
+      // yanlış eşleme en çok ziyaretçiyi etkilerdi).
+      if (tz === 'Europe/Istanbul') return 'TRY';
+      if (TZ_CURRENCY[tz]) return TZ_CURRENCY[tz];
+      if (tz.indexOf('Europe/') === 0) return 'EUR';
+      if (tz.indexOf('America/') === 0) return 'USD';
+    } catch(e){}
+    return 'TRY';
+  }
+
+  var LABELS = {USD: 'USD', EUR: 'EUR', GBP: 'GBP', CNY: 'CNY'};
+
+  fetch('https://daily.kibusiness.co/app-api/public/fx', {credentials: 'omit'})
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(data){
+      if (!data || !data.rates || !Object.keys(data.rates).length) return;
+      var primary = guessCurrency();
+      var order = Object.keys(data.rates);
+      if (primary !== data.base && order.indexOf(primary) !== -1) {
+        order = [primary].concat(order.filter(function(c){ return c !== primary; }));
+      }
+      var html = order.slice(0, 4).map(function(code){
+        var rate = data.rates[code];
+        var isPrimary = code === primary;
+        return '<span class="fx-pair' + (isPrimary ? ' fx-primary' : '') + '">' +
+          '1 ' + LABELS[code] + ' = <strong>' + rate.toFixed(2) + '</strong> ' + data.base +
+          '</span>';
+      }).join('');
+      if (data.stale) html += '<span class="fx-stale">(gecikmeli)</span>';
+      bar.innerHTML = html;
+      bar.hidden = false;
+    }).catch(function(){ /* sessizce gizli kalır */ });
+})();
