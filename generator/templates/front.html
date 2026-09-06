@@ -6,6 +6,20 @@
 {% endblock %}
 {% block content %}
 
+<div class="front-breakout"><div class="front-layout">
+<aside class="sidebar-left" aria-label="Bölgeler">
+  {% if edition.sections|length > 1 %}
+  <nav class="bolge-nav-vertical" aria-label="Bölgeler arası hızlı geçiş">
+    <h2 class="sidebar-title">Bölgeler</h2>
+    {% for section in edition.sections %}
+    <a href="#bolge-{{ section.key }}">{{ section.label }} <span class="bolge-nav-count">{{ section.articles|length }}</span></a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+</aside>
+
+<div class="front-main">
+
 {% if son_dakika %}
 <div class="son-dakika">
   <span class="son-dakika-label">🔴 Son Dakika</span>
@@ -15,38 +29,6 @@
     {% endfor %}
   </ul>
 </div>
-{% endif %}
-
-{% if is_latest %}
-<div class="son-dakika" id="trending-widget" style="display:none">
-  <span class="son-dakika-label">📈 Bugün En Çok Okunanlar</span>
-  <ul id="trending-list"></ul>
-</div>
-<script>
-(function(){
-  fetch('https://daily.kibusiness.co/app-api/public/trending?limit=5', {credentials: 'omit'})
-    .then(function(r){ return r.ok ? r.json() : {items: []}; })
-    .then(function(data){
-      var items = data.items || [];
-      if (items.length === 0) return;
-      var widget = document.getElementById('trending-widget');
-      var list = document.getElementById('trending-list');
-      list.innerHTML = items.map(function(it, i){
-        return '<li><a class="clip-link" href="' + it.url + '" data-slug="' + it.article_slug + '">' +
-          (i + 1) + '. ' + it.article_slug.replace(/^sayi-\d+-/, '').replace(/-/g, ' ') + '</a></li>';
-      }).join('');
-      widget.style.display = 'block';
-    }).catch(function(){});
-})();
-</script>
-{% endif %}
-
-{% if edition.sections|length > 1 %}
-<nav class="bolge-nav" aria-label="Bölgeler arası hızlı geçiş">
-  {% for section in edition.sections %}
-  <a href="#bolge-{{ section.key }}">{{ section.label }} <span class="bolge-nav-count">{{ section.articles|length }}</span></a>
-  {% endfor %}
-</nav>
 {% endif %}
 
 {% for section in edition.sections %}
@@ -70,9 +52,10 @@
           {% if article.ozet and article.ozet != article.headline %}
           <p>{{ article.ozet }}
           {% if article.source_name %}<span class="source-tag"> — {{ article.source_name }}</span>{% endif %}
+          {% if article.read_minutes %}<span class="read-minutes-badge"> · {{ article.read_minutes }} dk</span>{% endif %}
           </p>
           {% elif article.source_name %}
-          <p class="source-tag">{{ article.source_name }}</p>
+          <p class="source-tag">{{ article.source_name }}{% if article.read_minutes %} · {{ article.read_minutes }} dk{% endif %}</p>
           {% endif %}
         </div>
       {% else %}
@@ -82,7 +65,7 @@
           {% endif %}
           <p class="brief-text"><a class="clip-link" href="/articles/{{ article.slug }}.html" data-slug="{{ article.slug }}" data-topic="{{ article.bolge or section.key }}">{{ article.headline }}</a></p>
           {% if article.ozet and article.ozet != article.headline %}<p class="brief-ozet">{{ article.ozet }}</p>{% endif %}
-          {% if article.source_name %}<p class="source-tag">{{ article.source_name }} · Sayfa {{ article.page }}</p>{% endif %}
+          {% if article.source_name %}<p class="source-tag">{{ article.source_name }} · Sayfa {{ article.page }}{% if article.read_minutes %} · {{ article.read_minutes }} dk{% endif %}</p>{% endif %}
         </article>
       {% endif %}
     {% endfor %}
@@ -94,5 +77,56 @@
   <span><a href="/arsiv.html">Tüm Arşiv</a></span>
   <span>{% if next_ed %}<a href="/sayi/{{ next_ed.issue }}.html">Sayı {{ next_ed.issue }} &rarr;</a>{% endif %}</span>
 </div>
+
+</div>
+
+<aside class="sidebar-right" aria-label="Ek widget'lar">
+  {% if is_latest %}
+  <div class="widget-card" id="trending-widget" style="display:none">
+    <span class="widget-title">📈 Bugün En Çok Okunanlar</span>
+    <ul id="trending-list"></ul>
+  </div>
+  <script>
+  (function(){
+    var SITE = 'https://daily.kibusiness.co';
+    fetch(SITE + '/app-api/public/trending?limit=5', {credentials: 'omit'})
+      .then(function(r){ return r.ok ? r.json() : {items: []}; })
+      .then(function(data){
+        var items = data.items || [];
+        if (items.length === 0) return;
+        var widget = document.getElementById('trending-widget');
+        var list = document.getElementById('trending-list');
+        // Gerçek başlığı göstermek için, ilgili sayıların JSON API'sinden
+        // slug -> headline eşlemesi çıkarılır (slug'dan regex ile sahte
+        // başlık türetmek — "ito-baskani-avdagic-3-puanlik-repo-i-nd" gibi
+        // kırpılmış/anlamsız metinler üretiyordu — artık yapılmıyor).
+        var issues = items.map(function(it){ return it.edition_issue; })
+          .filter(function(v, i, a){ return v && a.indexOf(v) === i; });
+        Promise.all(issues.map(function(issue){
+          return fetch(SITE + '/api/' + issue + '.json').then(function(r){
+            return r.ok ? r.json() : null;
+          }).catch(function(){ return null; });
+        })).then(function(editions){
+          var headlineBySlug = {};
+          editions.forEach(function(ed){
+            if (!ed || !ed.articles) return;
+            ed.articles.forEach(function(a){ headlineBySlug[a.slug] = a.headline; });
+          });
+          list.innerHTML = items.map(function(it, i){
+            var headline = headlineBySlug[it.article_slug] ||
+              it.article_slug.replace(/^sayi-\d+-/, '').replace(/-/g, ' ');
+            return '<li><a class="clip-link" href="' + it.url + '" data-slug="' + it.article_slug + '">' +
+              (i + 1) + '. ' + headline + '</a></li>';
+          }).join('');
+          widget.style.display = 'block';
+        });
+      }).catch(function(){});
+  })();
+  </script>
+  {% endif %}
+  {# Gelecek dalgalar: harita, sosyal medya paylaşım ve döviz widget'ları
+     buraya (.sidebar-right içine) eklenecek. #}
+</aside>
+</div></div>
 
 {% endblock %}
