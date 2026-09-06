@@ -36,6 +36,8 @@ def parse_haberler(rows: list) -> list:
         source_name = (row.get("source_name") or row.get("kaynak") or "").strip() or None
         source_url = (row.get("source_url") or row.get("kaynak_url") or "").strip() or None
         bolge = (row.get("bolge") or "").strip() or None
+        ilgi_alani = (row.get("ilgi_alani") or "").strip() or None
+        extra_sources = row.get("extra_sources")
         sira = row.get("sira")
         try:
             sira = int(sira) if sira is not None else 999
@@ -49,10 +51,13 @@ def parse_haberler(rows: list) -> list:
             "source_name": source_name,
             "source_url": source_url,
             "bolge": bolge,
+            "ilgi_alani": ilgi_alani,
             "sira": sira,
             # SEO/GEO: JSON-LD NewsArticle için datePublished/dateModified.
             "published_at": row.get("published_at"),
             "updated_at": row.get("updated_at"),
+            # Dalga 3 — Son Dakika önem skoru için çapraz kaynak sinyali.
+            "extra_sources": extra_sources,
         })
     articles.sort(key=lambda a: a["sira"])
     return articles

@@ -213,6 +213,11 @@ a.clip-link{border-bottom:1px dotted var(--accent)}
 .bolge-nav-vertical a:hover,.bolge-nav-vertical a:focus-visible{color:var(--accent);border-color:var(--accent)}
 .bolge-nav-vertical a.active{color:#fff;background:var(--accent);border-color:var(--accent)}
 .bolge-nav-vertical a.active .bolge-nav-count{color:#fff}
+.konu-nav-vertical{display:flex;flex-direction:column;gap:4px;margin-top:18px}
+.konu-nav-vertical a{font-family:var(--font-sans);font-size:12.5px;font-weight:600;
+  color:var(--muted);text-decoration:none;padding:7px 10px;border:1px solid var(--rule);
+  border-radius:4px;display:flex;justify-content:space-between;gap:6px}
+.konu-nav-vertical a:hover,.konu-nav-vertical a:focus-visible{color:var(--accent);border-color:var(--accent)}
 .widget-card{border:1px solid var(--rule);background:var(--paper-2);padding:14px 16px;margin:0 0 20px}
 .widget-title{display:block;font-size:12px;font-weight:bold;text-transform:uppercase;
   letter-spacing:.06em;color:var(--accent);margin-bottom:8px;font-family:var(--font-sans)}
@@ -229,6 +234,9 @@ a.clip-link{border-bottom:1px dotted var(--accent)}
   .bolge-nav-vertical{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;
     -webkit-overflow-scrolling:touch}
   .bolge-nav-vertical a{flex:0 0 auto;white-space:nowrap;border-radius:20px}
+  .konu-nav-vertical{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;
+    -webkit-overflow-scrolling:touch;margin-top:8px}
+  .konu-nav-vertical a{flex:0 0 auto;white-space:nowrap;border-radius:20px}
   .sidebar-title{display:none}
 }
 

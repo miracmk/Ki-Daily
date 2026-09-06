@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ topic_name }} — Konu Arşivi — Ki Business Daily{% endblock %}
+{% block dateline %}
+<span>İlgi Alanı: {{ topic_name }}</span>
+<span>{{ articles|length }} haber</span>
+{% endblock %}
+{% block content %}
+<h2 class="section-label">{{ topic_name }} — Tüm Haberler</h2>
+<ul class="archive-list">
+  {% for art in articles %}
+  <li>
+    <span><a href="/articles/{{ art.slug }}.html">{{ art.headline }}</a></span>
+    <span>Sayı {{ art.issue }}</span>
+  </li>
+  {% endfor %}
+</ul>
+<p style="margin-top:20px"><a href="/arsiv.html">&larr; Tüm Arşive Dön</a></p>
+{% endblock %}

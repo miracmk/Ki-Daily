@@ -16,6 +16,14 @@
     {% endfor %}
   </nav>
   {% endif %}
+  {% if topic_counts %}
+  <nav class="konu-nav-vertical" aria-label="İlgi alanına göre gözat">
+    <h2 class="sidebar-title">İlgi Alanları</h2>
+    {% for topic, count in topic_counts %}
+    <a href="/konu/{{ topic | slugify }}.html">{{ topic }} <span class="bolge-nav-count">{{ count }}</span></a>
+    {% endfor %}
+  </nav>
+  {% endif %}
 </aside>
 
 <div class="front-main">

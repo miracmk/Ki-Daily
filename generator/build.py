@@ -306,6 +306,7 @@ def _render_into(state: dict, out_dir: Path):
         html_out = front_tpl.render(
             edition=edition, prev_ed=prev_ed, next_ed=next_ed, is_latest=is_latest,
             son_dakika=son_dakika if is_latest else [],
+            topic_counts=topic_counts_for_edition(edition),
         )
         (out_dir / "sayi" / f"{edition['issue']}.html").write_text(html_out, encoding="utf-8")
         if is_latest:
@@ -336,6 +337,9 @@ def _render_into(state: dict, out_dir: Path):
 
     # D7 (madde 16b) — Kaynak arşiv sayfaları
     write_source_pages(visible_editions_sorted, env, out_dir)
+
+    # Dalga 3b — İlgi alanı/konu arşiv sayfaları (source.html paterninin tekrarı)
+    write_topic_pages(visible_editions_sorted, env, out_dir)
 
     # Owner talebi (2026-09-05) — bölüm anasayfada FRONT_PAGE_SECTION_LIMIT ile
     # kesildiğinde, tam listeye erişim için ayrı sayfa.
@@ -452,6 +456,7 @@ def _edition_api_dict(edition):
                 "source_name": art.get("source_name"),
                 "source_url": art.get("source_url"),
                 "bolge": art.get("bolge"),
+                "ilgi_alani": art.get("ilgi_alani"),
                 "section": section["label"],
                 "page": art["page"],
                 "sira": art.get("sira"),
@@ -542,20 +547,93 @@ def write_rss(editions_sorted, max_items=60, out_dir=None):
     (out_dir / "feed.xml").write_text(rss, encoding="utf-8")
 
 
+# Dalga 3b — Son Dakika "GÜNCELLENDİ" rozeti eşiği (owner talebi: "sadece
+# önem skoru 80 üzerinde olan haberlerde güncelle[me göster], diğerleri
+# zaten içerik olarak kalacak"). day_themes.score_article() (api/ tarafında)
+# gün-temalı ve sınırsız bir skor — burada EVRENSEL, tema-bağımsız 0-100
+# aralığında ayrı bir skor gerekiyor.
+SON_DAKIKA_UPDATE_ESIGI = 80
+
+_ACIL_KELIMELER = {
+    "son dakika": 12, "resmen": 8, "açıkladı": 6, "karar": 6, "yasak": 8,
+    "zam": 8, "istifa": 10, "deprem": 15, "faiz kararı": 10, "savaş": 12,
+    "saldırı": 10, "ölü": 8, "kriz": 8, "iflas": 8, "rekor": 6,
+}
+_TR_FOLD_IMP = str.maketrans({
+    "İ": "i", "I": "i", "ı": "i", "Ş": "s", "ş": "s", "Ğ": "g", "ğ": "g",
+    "Ü": "u", "ü": "u", "Ö": "o", "ö": "o", "Ç": "c", "ç": "c",
+})
+_KAYNAK_OTORITE = {
+    "aa": 20, "anadolu ajansı": 20, "bbc": 20, "reuters": 20, "the guardian": 18,
+    "bloomberg": 18, "cnbc": 16, "trt haber": 16, "hürriyet": 14, "milliyet": 14,
+}
+
+
+def _fold_tr(text: str) -> str:
+    return (text or "").translate(_TR_FOLD_IMP).lower()
+
+
+def importance_score(art: dict, overrides: dict) -> int:
+    """0-100 aralığında, tema-bağımsız 'evrensel önem' skoru. Editör override'ı
+    (`editorial_overrides.json`'da `{"<slug>": {"importance": 95}}`) varsa
+    hesaplananı EZER. Hiçbir AI çağrısı yapmaz, build zamanında elde mevcut
+    verilerden hesaplanır."""
+    override = overrides.get(art.get("slug"), {})
+    if isinstance(override, dict) and override.get("importance") is not None:
+        try:
+            return max(0, min(100, int(override["importance"])))
+        except (TypeError, ValueError):
+            pass
+
+    score = 0
+    # Çapraz doğrulama — en güçlü sinyal (ikinci bir kaynak yazıyorsa gerçekten önemli).
+    extra_sources = art.get("extra_sources")
+    if extra_sources:
+        try:
+            n = len(json.loads(extra_sources)) if isinstance(extra_sources, str) else len(extra_sources)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            n = 1
+        score += 40 if n >= 2 else 25
+
+    # Kaynak otoritesi
+    source_key = _fold_tr(art.get("source_name") or "")
+    for name, weight in _KAYNAK_OTORITE.items():
+        if name in source_key:
+            score += weight
+            break
+
+    # Aciliyet anahtar kelimeleri (başlıkta)
+    headline_key = _fold_tr(art.get("headline") or "")
+    for kw, weight in _ACIL_KELIMELER.items():
+        if _fold_tr(kw) in headline_key:
+            score += weight
+
+    return max(0, min(100, score))
+
+
 def compute_son_dakika(editions_sorted, limit=5):
     """Tüm sayılardaki makaleleri en son eklenen/güncellenen sırayla
     (published_at/updated_at) sıralayıp ilk `limit` tanesini döner —
-    ana sayfadaki "🔴 Son Dakika" bandı için."""
+    ana sayfadaki "🔴 Son Dakika" bandı için.
+
+    Dalga 3b: "GÜNCELLENDİ" rozeti artık HER güncellemede değil, sadece
+    importance_score() SON_DAKIKA_UPDATE_ESIGI'yi (80) aşan makalelerde
+    gösteriliyor — düşük önemli haberler Son Dakika'da KALIYOR (listeden
+    düşmüyor), sadece rozet almıyor."""
+    overrides = load_editorial_overrides()
     flat = []
     for edition in editions_sorted:
         for section in edition["sections"]:
             for art in section["articles"]:
                 stamp = art.get("updated_at") or art.get("published_at") or edition["date"]
+                score = importance_score(art, overrides)
+                is_actually_updated = bool(art.get("updated_at") and art.get("updated_at") != art.get("published_at"))
                 flat.append({
                     "headline": art["headline"],
                     "slug": art["slug"],
                     "stamp": stamp,
-                    "is_update": bool(art.get("updated_at") and art.get("updated_at") != art.get("published_at")),
+                    "score": score,
+                    "is_update": is_actually_updated and score > SON_DAKIKA_UPDATE_ESIGI,
                 })
     flat.sort(key=lambda a: a["stamp"] or "", reverse=True)
     return flat[:limit]
@@ -628,6 +706,42 @@ def write_source_pages(editions_sorted, env, out_dir):
         slug = slugify(source_name, 60)
         html_out = source_tpl.render(source_name=source_name, articles=list(reversed(articles)), source_slug=slug)
         (out_dir / "kaynak" / f"{slug}.html").write_text(html_out, encoding="utf-8")
+
+
+def write_topic_pages(editions_sorted, env, out_dir):
+    """Dalga 3b — İlgi alanı/konu bazlı arşiv sayfaları: dist/konu/<slug>.html.
+    write_source_pages'in konu (ilgi_alani) için tekrarı — bölge ÇAPRAZ KESİT
+    olduğu için (bir bölümdeki makaleler farklı konularda olabilir) anchor
+    yeterli değil, ayrı sayfa gerekiyor."""
+    by_topic = defaultdict(list)
+    for edition in editions_sorted:
+        for section in edition["sections"]:
+            for art in section["articles"]:
+                if art.get("ilgi_alani"):
+                    by_topic[art["ilgi_alani"]].append({
+                        "slug": art["slug"], "headline": art["headline"], "issue": edition["issue"],
+                    })
+    if not by_topic:
+        return
+    (out_dir / "konu").mkdir(parents=True, exist_ok=True)
+    topic_tpl = env.get_template("topic.html")
+    for topic_name, articles in by_topic.items():
+        slug = slugify(topic_name, 60)
+        html_out = topic_tpl.render(topic_name=topic_name, articles=list(reversed(articles)), topic_slug=slug)
+        (out_dir / "konu" / f"{slug}.html").write_text(html_out, encoding="utf-8")
+
+
+def topic_counts_for_edition(edition) -> list[tuple[str, int]]:
+    """Dalga 3b — sol sidebar 'İlgi Alanları' bölümü için, bu sayıdaki
+    makalelerin konu bazlı sayımı (henüz ilgi_alani boşsa [] döner —
+    3a/3b arası geçiş döneminde ön sayfa bozulmasın diye)."""
+    counts: dict[str, int] = defaultdict(int)
+    for section in edition.get("sections", []):
+        for art in section.get("articles", []):
+            topic = art.get("ilgi_alani")
+            if topic:
+                counts[topic] += 1
+    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
 
 
 def write_robots_txt(out_dir=None):
