@@ -24,10 +24,13 @@ _TR_FOLD = str.maketrans({
 })
 
 
-def normalize_tr(text: str) -> str:
-    """Türkçe büyük/küçük harf ve aksan farklarını sadeleştirip lowercase yapar."""
+def normalize_tr(text) -> str:
+    """Türkçe büyük/küçük harf ve aksan farklarını sadeleştirip lowercase yapar.
+    Beklenmedik tipte (int/list vb.) veri gelirse çökmemek için str()'e çevirir."""
     if not text:
         return ""
+    if not isinstance(text, str):
+        text = str(text)
     return text.translate(_TR_FOLD).lower()
 
 
@@ -211,4 +214,12 @@ def sort_sections_by_theme(sections: List[dict], theme: Optional[dict]) -> List[
         return max((a.get("_theme_score", 0.0) for a in arts), default=0.0)
 
     sections.sort(key=_section_score, reverse=True)
+
+    # Geçici skor alanını temizle — paylaşılan article dict'lerinde kalıcı
+    # olarak sızmasın (send.py zaten şablona sadece belirli alanları kopyalıyor,
+    # ama bu fonksiyon başka bir çağıran tarafından da kullanılabilir).
+    for section in sections:
+        for art in section.get("articles", []) or []:
+            art.pop("_theme_score", None)
+
     return sections

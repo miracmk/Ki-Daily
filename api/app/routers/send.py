@@ -374,7 +374,7 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
     else:
         greeting = f"İyi günler. Bugün {bolge_count} bölgeden {total_article_count} haber var."
     if theme:
-        greeting = f"{theme['emoji']} {theme['title']} — {greeting}"
+        greeting = f"{theme.get('emoji', '')} {theme.get('title', '')} — {greeting}"
 
     theme_title = theme.get("title") if theme else None
     theme_tagline = theme.get("tagline") if theme else None
