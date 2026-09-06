@@ -56,6 +56,7 @@
   .field-group input[type=checkbox]{margin-top:3px}
   .preferences-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
   .preference-item{padding:10px;border:1px solid #d8cfba;border-radius:4px}
+  .preference-item-title{margin:0 0 8px;font-weight:bold;font-size:14px}
   .preference-item input[type=radio]{margin-right:8px}
 
   /* D3 — Rol sekmeleri, terfi kartı, kilitli önizleme */
@@ -409,12 +410,15 @@
 
   // Owner talebi (2026-09-05) — "ilgi alanları" bölgeden AYRI bir taksonomi
   // (topic_type='ilgi_alani', me.py:ALLOWED_TOPIC_TYPES zaten destekliyordu ama
-  // hiçbir frontend bunu hiç kullanmıyordu). 20 temel gazetecilik ilgi alanı.
+  // hiçbir frontend bunu hiç kullanmıyordu). Kaynak: ki_daily_pipeline/sources.py
+  // TOPIC_FEEDS/ILGI_ALANLARI ile BİREBİR AYNI TUTULMALI (Dalga 3'te 3 yeni
+  // konu eklendi: Kültür Sanat, Gündem, Yemek ve Gastronomi — 2026-09-06).
   var ILGI_ALANI_LIST = [
     "Ekonomi", "Finans ve Borsa", "Teknoloji", "Yapay Zeka", "Girişimcilik",
     "E-Ticaret", "Spor", "Moda", "Sağlık", "Bilim",
     "Enerji", "Emlak", "Mimari", "Ev Ekonomisi", "Otomotiv",
-    "Turizm ve Seyahat", "Eğitim", "Hukuk ve Regülasyon", "Siyaset", "Çevre ve İklim"
+    "Turizm ve Seyahat", "Eğitim", "Hukuk ve Regülasyon", "Siyaset", "Çevre ve İklim",
+    "Kültür Sanat", "Gündem", "Yemek ve Gastronomi"
   ];
 
   function showMsg(msg, isError) {
@@ -633,6 +637,7 @@
         var radioName = prefix + ':' + key;
 
         html += '<div class="preference-item" data-topic="' + key + '">';
+        html += '<p class="preference-item-title">' + key + '</p>';
         html += '<label><input type="radio" name="' + radioName + '" value="want"' + (level === 'want' ? ' checked' : '') + '> İlgili</label>';
         html += '<label><input type="radio" name="' + radioName + '" value="dont_want"' + (level === 'dont_want' ? ' checked' : '') + '> İlgili değil</label>';
         if (source === 'explicit') {
