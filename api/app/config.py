@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = '/opt/credentials/kidaily-api.env' if os.path.exists('/opt/credentials/kidaily-api.env') else '.env'
         env_file_encoding = 'utf-8'
+        extra = 'ignore'
 
 
 @lru_cache()
