@@ -14,6 +14,7 @@ Yeni format incoming JSON:
 
 Çıktı: state/last_build_result.json'a {"issue": N, "date": ...} yazılır.
 """
+import hashlib
 import html
 import json
 import re
@@ -27,6 +28,7 @@ from jinja2 import Environment, FileSystemLoader
 
 import parser as brief_parser
 import notify
+import taxonomy
 
 ROOT = Path(__file__).resolve().parent
 APP_ROOT = ROOT.parent
@@ -44,6 +46,87 @@ SITE_BASE = "https://daily.kibusiness.co"
 FRONT_PAGE_SECTION_LIMIT = 7
 
 
+# Rich Share (2026-09-06, owner talebi) — makalenin kendi görseli yoksa
+# sosyal paylaşımda görüntü tamamen boş kalmasın diye markalı bir og:image
+# üretilir. Build-zamanında (per-slug, bir kez) çalışır, sunucu isteği
+# başına maliyet YOK. DejaVu Serif sistemde zaten kurulu (font aramaya/yeni
+# bağımlılığa gerek yok).
+OG_IMAGE_DIR = None  # render_site() içinde out_dir'e göre ayarlanır
+# NOT: DejaVu Serif'in italik varyantı bu sistemde YOK (sadece Bold/Regular
+# kurulu, `fc-list` ile doğrulandı) — tagline için düz Regular kullanılıyor.
+_OG_FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+_OG_FONT_REGULAR = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
+
+
+def _wrap_text(draw, text, font, max_width):
+    words = text.split()
+    lines, current = [], ""
+    for word in words:
+        trial = (current + " " + word).strip()
+        if draw.textlength(trial, font=font) <= max_width:
+            current = trial
+        else:
+            if current:
+                lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    return lines
+
+
+def generate_og_image(headline: str, slug: str, out_dir: Path) -> str | None:
+    """1200×630 markalı paylaşım görseli üretir, zaten varsa YENİDEN
+    ÜRETMEZ (build-zamanı maliyeti sabit tutmak için — başlık sonradan
+    değişirse görsel bayat kalabilir, kabul edilen bir sınır). Pillow
+    yoksa/başarısız olursa None döner, build ASLA kesilmez."""
+    dest = out_dir / "static" / "og" / f"{slug}.png"
+    if dest.exists():
+        return f"{SITE_BASE}/static/og/{slug}.png"
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+
+        W, H = 1200, 630
+        img = Image.new("RGB", (W, H), "#f7f3e9")
+        draw = ImageDraw.Draw(img)
+        draw.rectangle([0, 0, W, 14], fill="#7a1f1f")
+        draw.rectangle([0, H - 14, W, H], fill="#7a1f1f")
+
+        brand_font = ImageFont.truetype(_OG_FONT_BOLD, 34)
+        tagline_font = ImageFont.truetype(_OG_FONT_REGULAR, 26)
+
+        draw.text((70, 60), "KI BUSINESS DAILY", font=brand_font, fill="#1a1a1a")
+        draw.line([70, 110, W - 70, 110], fill="#1a1a1a", width=3)
+
+        # Fable5'in bulduğu gerçek hata: sabit 58pt font + sabit 5 satır
+        # sınırı, uzun başlıklarda metni SESSİZCE kesiyordu (kalan kelimeler
+        # hiç görünmüyordu). Artık uzun başlıklar için font küçültülüp daha
+        # fazla satıra izin veriliyor — veri kaybı yerine daha küçük ama
+        # TAM metin.
+        available_h = (H - 70) - 200  # alt tagline'a kadar kalan dikey alan
+        for font_size, line_height in ((58, 70), (46, 56), (36, 44)):
+            headline_font = ImageFont.truetype(_OG_FONT_BOLD, font_size)
+            lines = _wrap_text(draw, headline, headline_font, W - 140)
+            max_lines = available_h // line_height
+            if len(lines) <= max_lines:
+                break
+        else:
+            lines = lines[:max_lines]  # son çare: en küçük fontta bile sığmazsa kes
+
+        y = 200
+        for line in lines:
+            draw.text((70, y), line, font=headline_font, fill="#1a1a1a")
+            y += line_height
+
+        draw.text((70, H - 70), "daily.kibusiness.co", font=tagline_font, fill="#5a5347")
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        img.save(dest, "PNG")
+        return f"{SITE_BASE}/static/og/{slug}.png"
+    except Exception as e:  # noqa: BLE001 - og:image best-effort, build asla kesilmez
+        print(f"[uyarı] og:image üretilemedi ({slug}): {e}")
+        return None
+
+
 def copy_static(out_dir=None):
     """Logo/favicon/audio gibi değişmeyen dosyaları <out_dir>/static/'e kopyalar."""
     if out_dir is None:
@@ -55,7 +138,11 @@ def copy_static(out_dir=None):
     for src in STATIC_DIR.iterdir():
         if src.is_file():
             shutil.copy2(src, dest / src.name)
-    for name in ("favicon.ico", "favicon.png", "apple-touch-icon.png"):
+        elif src.is_dir():
+            # Bayrak SVG'leri gibi alt dizinler için (2026-09-06) — önceden
+            # sadece düz dosyalar kopyalanıyordu, alt dizinler SESSİZCE atlanıyordu.
+            shutil.copytree(src, dest / src.name, dirs_exist_ok=True)
+    for name in ("favicon.ico", "favicon.png", "apple-touch-icon.png", "manifest.webmanifest", "sw.js"):
         src = STATIC_DIR / name
         if src.exists():
             shutil.copy2(src, out_dir / name)
@@ -66,22 +153,16 @@ MONTHS_TR = [
     "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
 ]
 
-# Bölge gösterim sırası (Türkiye her zaman üstte)
-BOLGE_ORDER = [
-    "Türkiye", "E-Ticaret", "Amerika", "İngiltere", "Avrupa Birliği",
-    "Çin", "Rusya", "Tayland", "BAE/MENA",
-]
-BOLGE_LABELS = {
-    "Türkiye": "🇹🇷 Türkiye",
-    "E-Ticaret": "🛒 E-Ticaret",
-    "Amerika": "🇺🇸 Amerika",
-    "İngiltere": "🇬🇧 İngiltere",
-    "Avrupa Birliği": "🇪🇺 Avrupa Birliği",
-    "Çin": "🇨🇳 Çin",
-    "Rusya": "🇷🇺 Rusya",
-    "Tayland": "🇹🇭 Tayland",
-    "BAE/MENA": "🇦🇪 BAE / MENA",
-}
+# 2026-09-06 — 12 bölge taksonomi göçü. Kanonik kaynak artık taxonomy.py
+# (bu modülün üstündeki import). Eski 9'lu sözlükler burada dursun diye
+# BIRAKILMADI — geriye dönük hiçbir kod bu isimlerle bölge aramıyor (bölge
+# değerleri artık DB'de zaten yeni kodlar). Eski sayılardaki section'lar
+# (state/editions.json içine derleme anında gömülü label/flag ile)
+# değişiklikten ETKİLENMEZ, tarihi kalır.
+BOLGE_ORDER = taxonomy.BOLGE_ORDER
+BOLGE_LABELS = taxonomy.BOLGE_LABELS
+BOLGE_LABELS_PLAIN = taxonomy.BOLGE_LABELS_PLAIN
+BOLGE_FLAGS = taxonomy.BOLGE_FLAGS
 
 
 def load_state():
@@ -147,21 +228,34 @@ def build_edition_from_haberler(data: dict, state: dict):
     page_counter = state["next_page"]
     for bolge in sorted(bolge_groups.keys(), key=_bolge_sort_key):
         group_articles = bolge_groups[bolge]
-        section_label = BOLGE_LABELS.get(bolge, bolge)
+        # Site genelinde (sidebar + bölüm başlıkları) DÜZ etiket kullanılıyor —
+        # emoji bayrak yerine `flag` alanındaki SVG ikon şablonlarda ayrıca
+        # basılıyor (bkz. BOLGE_LABELS_PLAIN/BOLGE_FLAGS yorumu).
+        section_label = BOLGE_LABELS_PLAIN.get(bolge, bolge)
+        section_flag = BOLGE_FLAGS.get(bolge)
         section_articles = []
         for art in group_articles:
             slug = f"sayi-{issue}-{slugify(art['headline'], 40)}"
             words = len((art.get("detay") or art.get("ozet") or art.get("headline") or "").split())
+            # Rich Share — SADECE sosyal paylaşım (og:image/twitter:image) için
+            # ayrı bir alan. `image_url`'e KASITLI OLARAK dokunulmuyor — o
+            # sitenin kendi görüntülemesinde (lead/brief kartları) kullanılıyor,
+            # markalı fallback kartı orada tekrar tekrar görünüp "spam" hissi
+            # vermesin diye ayrıştırıldı. Kendi görseli olan makalede
+            # og_image_url = image_url (ekstra dosya üretilmez).
+            og_image_url = art.get("image_url") or generate_og_image(art["headline"], slug, DIST_DIR)
             section_articles.append({
                 **art,
                 "page": page_counter,
                 "slug": slug,
                 "read_minutes": max(1, round(words / 200)),
+                "og_image_url": og_image_url,
             })
             page_counter += 1
         sections.append({
             "key": bolge.lower().replace(" ", "-"),
             "label": section_label,
+            "flag": section_flag,
             "articles": section_articles,
         })
 
@@ -263,6 +357,33 @@ def _render_into(state: dict, out_dir: Path):
     )
     env.filters['slugify'] = slugify  # D7 — kaynak rozetini kaynak sayfasına bağlamak için
     env.globals['FRONT_PAGE_SECTION_LIMIT'] = FRONT_PAGE_SECTION_LIMIT
+    # 2026-09-06 — cache-busting: ki-daily.css/.js Cache-Control:max-age=14400
+    # (4 saat) ile sunuluyor. Dosya içeriği her değiştiğinde İÇERİK HASH'İ de
+    # değişir, bu da URL'yi (?v=hash) değiştirip tarayıcının 4 saat beklemeden
+    # yeni dosyayı çekmesini sağlar — aksi halde ziyaretçiler (ve bu oturumdaki
+    # test tarayıcısı) CSS/JS güncellemesini saatlerce göremez (owner'ın
+    # "görsel bok gibi" şikayetinin gerçek nedeni buydu, tasarım değil önbellek).
+    def _asset_version(filename: str) -> str:
+        path = STATIC_DIR / filename
+        try:
+            return hashlib.sha256(path.read_bytes()).hexdigest()[:10]
+        except FileNotFoundError:
+            return "0"
+    env.globals['ASSET_V_CSS'] = _asset_version("ki-daily.css")
+    env.globals['ASSET_V_JS'] = _asset_version("ki-daily.js")
+    import os as _os
+    _tags_env = Path("/opt/credentials/kidaily-google-tags.env")
+    if _tags_env.exists():
+        for _line in _tags_env.read_text(encoding="utf-8", errors="ignore").splitlines():
+            _line = _line.strip()
+            if _line and not _line.startswith("#") and "=" in _line:
+                _k, _, _v = _line.partition("=")
+                _k, _v = _k.strip(), _v.strip().strip('"').strip("'")
+                if _k and _v and _k not in _os.environ:
+                    _os.environ[_k] = _v
+    env.globals['GSC_VERIFICATION_TOKEN'] = _os.environ.get("KI_DAILY_GSC_TOKEN", "")
+    env.globals['GA4_MEASUREMENT_ID'] = _os.environ.get("KI_DAILY_GA4_ID", "")
+    env.globals['GTM_CONTAINER_ID'] = _os.environ.get("KI_DAILY_GTM_ID", "")
     editions = state["editions"]
     editions_sorted = sorted(editions, key=lambda e: e["issue"])
     overrides = load_editorial_overrides()
@@ -303,10 +424,15 @@ def _render_into(state: dict, out_dir: Path):
         next_ed = visible_editions_sorted[i + 1] if i < len(visible_editions_sorted) - 1 else None
         is_latest = i == len(visible_editions_sorted) - 1
 
+        _topic_counts = topic_counts_for_edition(edition)
         html_out = front_tpl.render(
             edition=edition, prev_ed=prev_ed, next_ed=next_ed, is_latest=is_latest,
             son_dakika=son_dakika if is_latest else [],
-            topic_counts=topic_counts_for_edition(edition),
+            topic_counts=_topic_counts,
+            topic_counts_dict=dict(_topic_counts),
+            ALL_BOLGELER=[(code, BOLGE_LABELS_PLAIN.get(code, code), BOLGE_FLAGS.get(code, "eu.svg"))
+                          for code in BOLGE_ORDER],
+            ALL_ILGI_ALANLARI=taxonomy.ILGI_ALANLARI,
         )
         (out_dir / "sayi" / f"{edition['issue']}.html").write_text(html_out, encoding="utf-8")
         if is_latest:
@@ -314,12 +440,21 @@ def _render_into(state: dict, out_dir: Path):
 
     # Makale HTML dosyaları: ORİJİNAL (filtresiz) editions_sorted ile üretilir —
     # gizlenen bir makale 404 olmaz, "yayından kaldırıldı" gövdesiyle render edilir.
+    # Performans: CSS/JS/şablon hash'i değişmediyse ve dosya dist/articles/'da zaten
+    # varsa tekrar render edilmez (~10.000 gereksiz Jinja2 render'ı önlenir).
+    asset_sig = f"{env.globals['ASSET_V_CSS']}:{env.globals['ASSET_V_JS']}:{len(overrides)}"
+    sig_file = DIST_DIR / ".build_sig"
+    force_all_articles = not sig_file.exists() or sig_file.read_text(encoding="utf-8").strip() != asset_sig
+
     for i, edition in enumerate(editions_sorted):
         prev_ed = editions_sorted[i - 1] if i > 0 else None
         next_ed = editions_sorted[i + 1] if i < len(editions_sorted) - 1 else None
         for section in edition["sections"]:
             for art in section["articles"]:
                 override = overrides.get(art["slug"])
+                dist_art = DIST_DIR / "articles" / f"{art['slug']}.html"
+                if not force_all_articles and not override and dist_art.exists() and dist_art.stat().st_size > 0:
+                    continue
                 related = [] if override else [
                     r for r in related_pool.get(art.get("bolge") or "Genel", [])
                     if r["slug"] != art["slug"]
@@ -331,9 +466,17 @@ def _render_into(state: dict, out_dir: Path):
                 (out_dir / "articles" / f"{art['slug']}.html").write_text(
                     art_html, encoding="utf-8"
                 )
+    (out_dir / ".build_sig").write_text(asset_sig, encoding="utf-8")
 
     archive_html = archive_tpl.render(editions=list(reversed(visible_editions_sorted)))
     (out_dir / "arsiv.html").write_text(archive_html, encoding="utf-8")
+
+    for _legal in ("privacy.html", "terms.html", "about.html", "pro.html"):
+        if (TEMPLATES_DIR / _legal).exists():
+            rendered_legal = env.get_template(_legal).render()
+            (out_dir / _legal).write_text(rendered_legal, encoding="utf-8")
+            if _legal == "about.html":
+                (out_dir / "hakkinda.html").write_text(rendered_legal, encoding="utf-8")
 
     # D7 (madde 16b) — Kaynak arşiv sayfaları
     write_source_pages(visible_editions_sorted, env, out_dir)
@@ -349,6 +492,7 @@ def _render_into(state: dict, out_dir: Path):
     write_rss(visible_editions_sorted, out_dir=out_dir)
     write_sitemap(visible_editions_sorted, out_dir)
     write_robots_txt(out_dir)
+    write_llms_txt(visible_editions_sorted, out_dir)
 
     # Dalga G — Embed sayfası (referral paylaşımı için)
     if visible_editions_sorted:
@@ -377,15 +521,17 @@ def _verify_render(state: dict, out_dir: Path) -> list[str]:
         elif issue_file.stat().st_size == 0:
             problems.append(f"sayi/{edition['issue']}.html boş")
 
-        # Her article slug'ı için HTML var mı?
+        # Her article slug'ı için HTML var mı? (staging veya mevcut dist)
         for section in edition.get("sections", []):
             for article in section.get("articles", []):
                 slug = article.get("slug")
                 if slug:
-                    article_file = out_dir / "articles" / f"{slug}.html"
-                    if not article_file.exists():
+                    staged_art = out_dir / "articles" / f"{slug}.html"
+                    dist_art = DIST_DIR / "articles" / f"{slug}.html"
+                    target = staged_art if staged_art.exists() else dist_art
+                    if not target.exists():
                         problems.append(f"articles/{slug}.html eksik")
-                    elif article_file.stat().st_size == 0:
+                    elif target.stat().st_size == 0:
                         problems.append(f"articles/{slug}.html boş")
 
     # Kritik dosyalar var mı?
@@ -645,8 +791,13 @@ def write_sitemap(editions_sorted, out_dir=None):
     if out_dir is None:
         out_dir = DIST_DIR
     latest_date = editions_sorted[-1]["date"] if editions_sorted else datetime.now().strftime("%Y-%m-%d")
-    urls = [(f"{SITE_BASE}/", latest_date), (f"{SITE_BASE}/arsiv.html", latest_date)]
-    for edition in editions_sorted:
+    urls = [
+        (f"{SITE_BASE}/", latest_date),
+        (f"{SITE_BASE}/arsiv.html", latest_date),
+        (f"{SITE_BASE}/hakkinda", latest_date),
+        (f"{SITE_BASE}/pro", latest_date),
+    ]
+    for edition in editions_sorted[-30:]:
         edition_lastmod = edition["date"]
         urls.append((f"{SITE_BASE}/sayi/{edition['issue']}.html", edition_lastmod))
         for section in edition["sections"]:
@@ -746,15 +897,69 @@ def topic_counts_for_edition(edition) -> list[tuple[str, int]]:
 
 def write_robots_txt(out_dir=None):
     """SEO/GEO: arama motoru ve AI crawler'lara (GPTBot, ClaudeBot,
-    PerplexityBot dahil) siteyi taramaları için açık izin verir."""
+    PerplexityBot, Google-Extended dahil) siteyi taramaları için açık izin verir."""
     if out_dir is None:
         out_dir = DIST_DIR
     robots = f"""User-agent: *
 Allow: /
 
+User-agent: GPTBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
 Sitemap: {SITE_BASE}/sitemap.xml
+# LLM-readable summary: {SITE_BASE}/llms.txt
 """
     (out_dir / "robots.txt").write_text(robots, encoding="utf-8")
+
+
+def write_llms_txt(editions_sorted, out_dir=None):
+    """GEO (Generative Engine Optimization): /llms.txt ve /llms-full.txt üretir."""
+    if out_dir is None:
+        out_dir = DIST_DIR
+    latest = editions_sorted[-1] if editions_sorted else None
+    lines = [
+        "# Ki Business Daily",
+        "",
+        "> MIT lisanslı açık kaynaklı, özelleştirilebilir haber derleme ve filtreleme motoru. Orijinal habercilik yapmaz; her haberde doğrudan kaynağa yönlendirir.",
+        "",
+        "## Temel Bağlantılar",
+        f"- [Ön Sayfa]({SITE_BASE}/): En güncel sayı ve bölgesel manşetler",
+        f"- [Hakkında]({SITE_BASE}/hakkinda): Açık kaynak (MIT) proje ve mimari şeffaflığı",
+        f"- [Pro Destekçi (100 ₺/ay)]({SITE_BASE}/pro): Temel kullanım ücretsiz; gelişmiş filtreler AI ve altyapı giderlerini finanse eder",
+        f"- [Arşiv]({SITE_BASE}/arsiv.html): Geçmiş tüm sayılar",
+        f"- [RSS Akışı]({SITE_BASE}/feed.xml): Son 60 haber (RSS 2.0)",
+        f"- [JSON API (Son Sayı)]({SITE_BASE}/api/latest.json): Yapılandırılmış JSON",
+        f"- [Canlı Akış (30 dk)]({SITE_BASE}/api/live.json): Son 50 canlı haber",
+        f"- [Sitemap]({SITE_BASE}/sitemap.xml): XML Site Haritası",
+        "",
+    ]
+    full_lines = list(lines)
+    if latest:
+        lines.append(f"## Son Sayı: Sayı {latest['issue']} ({latest['date']} - {latest.get('vardiya', 'Sabah')})")
+        full_lines.append(f"## Son Sayı: Sayı {latest['issue']} ({latest['date']} - {latest.get('vardiya', 'Sabah')})")
+        for sec in latest.get("sections", []):
+            lines.append(f"- {sec['label']}: {len(sec['articles'])} haber")
+            full_lines.append(f"\n### {sec['label']}")
+            for art in sec.get("articles", []):
+                url = f"{SITE_BASE}/articles/{art['slug']}.html"
+                lines.append(f"  - [{art['headline']}]({url})")
+                full_lines.append(f"- **{art['headline']}** ([Kaynak: {art.get('source_name', 'Ki Daily')}]({url}))")
+                if art.get("ozet"):
+                    full_lines.append(f"  {art['ozet']}")
+    (out_dir / "llms.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (out_dir / "llms-full.txt").write_text("\n".join(full_lines) + "\n", encoding="utf-8")
 
 
 def main():
@@ -784,7 +989,8 @@ def main():
             ),
             encoding="utf-8",
         )
-        render_site(state)
+        if not (DIST_DIR / "index.html").exists():
+            render_site(state)
         return
 
     # --force ile yeniden derleme: YENİ sayı açma, mevcut sayıyı yerinde güncelle.

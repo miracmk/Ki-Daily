@@ -44,7 +44,7 @@
     var ref = new URLSearchParams(location.search).get('ref');
     var body = {email: email};
     if (ref) body.ref = ref;
-    fetch('https://daily.kibusiness.co/app-api/subscribe', {
+    fetch('/app-api/subscribe', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body)
@@ -64,7 +64,7 @@
   // D4 — Makale "Kaydet" butonu (yalnızca oturum açıksa görünür)
   var saveBtn = document.getElementById('save-article-btn');
   if (!saveBtn) return;
-  var SITE = 'https://daily.kibusiness.co';
+  var SITE = '';
   var slug = saveBtn.dataset.slug;
   function setSaveState(saved){
     saveBtn.textContent = saved ? '★ Kaydedildi' : '☆ Kaydet';
@@ -174,7 +174,7 @@
   // D6 — Tepki butonları
   var rx = document.getElementById('reactions');
   if (!rx) return;
-  var SITE = 'https://daily.kibusiness.co';
+  var SITE = '';
   var slug = rx.dataset.slug;
   var issue = parseInt(rx.dataset.issue, 10) || null;
   var STORAGE_KEY = 'ki-reactions-' + slug;
@@ -276,14 +276,16 @@
     if (!wrap.contains(e.target)) menu.hidden = true;
   });
 
-  fetch('https://daily.kibusiness.co/app-api/me', {
+  fetch('/app-api/me', {
     method: 'GET',
     credentials: 'include'
   }).then(function(r){
     return r.status === 200 ? r.json() : null;
   }).then(function(data){
     if (!data) return; // tanınmayan — varsayılan "Giriş Yap / Abone Ol" kalır
-    var KBD_ROLES = ['kbd', 'editor', 'admin'];
+    window.__KI_USER__ = data;
+    document.dispatchEvent(new CustomEvent('ki:user-ready', {detail: data}));
+    var KBD_ROLES = ['kbd', 'pro', 'editor', 'admin'];
     if (KBD_ROLES.indexOf(data.role) !== -1) {
       wrap.dataset.state = 'kbd';
       mainBtn.textContent = 'Hesabım';
@@ -383,9 +385,21 @@
   // basit bir scroll eşiği kullanılıyor — kod tabanındaki #kid-top-fab
   // deseniyle tutarlı.
   var ticking = false;
+  var isCompact = false;
   function applyCompact(){
-    header.classList.toggle('compact', window.scrollY > 40);
-    updateStickyVars();
+    var shouldBeCompact = window.scrollY > 40;
+    // Performans (owner'ın bildirdiği scroll "takılması" burada bulundu):
+    // ÖNCEDEN updateStickyVars() (2x getBoundingClientRect + 2x CSS custom
+    // property yazımı) HER scroll frame'inde çağrılıyordu — sticky sol/sağ
+    // sütunların `top` değeri sürekli yeniden hesaplandığı için tarayıcı
+    // her karede layout'u yeniden hesaplıyordu. Artık SADECE compact durumu
+    // GERÇEKTEN değiştiğinde (yani masthead'in yüksekliği fiilen
+    // değiştiğinde) çağrılıyor.
+    if (shouldBeCompact !== isCompact) {
+      isCompact = shouldBeCompact;
+      header.classList.toggle('compact', isCompact);
+      updateStickyVars();
+    }
     ticking = false;
   }
   function onScroll(){
@@ -405,8 +419,27 @@
   window.addEventListener('scroll', onScroll, {passive: true});
   window.addEventListener('resize', updateStickyVars, {passive: true});
   updateStickyVars();
-  // Font/layout geç yüklenip yükseklik değişebiliyor (webfont swap vb.)
-  setTimeout(updateStickyVars, 400);
+
+  // BULUNAN GERÇEK HATA (owner: "hâlâ yukarı sabit değil") — döviz barı ve
+  // hava durumu widget'ı `fetch()` sonrası ASENKRON olarak görünür oluyor
+  // (`hidden=false`), bu da header'ın yüksekliğini SAYFA YÜKLENDİKTEN
+  // SONRA değiştiriyor. `updateStickyVars()` o ana kadar zaten çalışıp
+  // eski (daha kısa) yüksekliği CSS değişkenine yazmış oluyordu ve bir
+  // sonraki tetiklenme SADECE compact durumu değiştiğinde geliyordu — yani
+  // döviz/hava durumu görünene kadar sticky sütunlar YANLIŞ (çok küçük)
+  // bir `top` değeriyle konumlanıp header'ın altına/üstüne biniyordu.
+  // ResizeObserver, header'ın GERÇEK yüksekliği her ne sebeple değişirse
+  // değişsin (compact toggle, async widget, webfont swap, pencere yeniden
+  // boyutlandırma) otomatik ve doğru şekilde günceller — ayrı ayrı her
+  // olası tetikleyiciyi elle dinlemek yerine.
+  if ('ResizeObserver' in window) {
+    var ro = new ResizeObserver(function(){ updateStickyVars(); });
+    ro.observe(header);
+  } else {
+    // Eski tarayıcı fallback'i.
+    setTimeout(updateStickyVars, 400);
+    setTimeout(updateStickyVars, 1200);
+  }
 })();
 
 (function(){
@@ -609,7 +642,7 @@
 
   var LABELS = {USD: 'USD', EUR: 'EUR', GBP: 'GBP', CNY: 'CNY'};
 
-  fetch('https://daily.kibusiness.co/app-api/public/fx', {credentials: 'omit'})
+  fetch('/app-api/public/fx', {credentials: 'omit'})
     .then(function(r){ return r.ok ? r.json() : null; })
     .then(function(data){
       if (!data || !data.rates || !Object.keys(data.rates).length) return;
@@ -629,4 +662,638 @@
       bar.innerHTML = html;
       bar.hidden = false;
     }).catch(function(){ /* sessizce gizli kalır */ });
+})();
+
+/* Ek talep 1 — canlı hava durumu widget */
+(function(){
+  var widget = document.getElementById('weather-widget');
+  if (!widget) return;
+
+  // Şehir tahmini: (1) localStorage'daki elle seçim, (2) tarayıcı saat dilimi
+  // (kaba geolocation vekili), (3) varsayılan Istanbul.
+  var TZ_CITY = {
+    'Europe/Istanbul': 'Istanbul',
+    'Europe/London': 'London',
+    'Europe/Paris': 'Paris',
+    'Europe/Berlin': 'Berlin',
+    'Europe/Moscow': 'Moscow',
+    'America/New_York': 'New York',
+    'America/Los_Angeles': 'Los Angeles',
+    'Asia/Tokyo': 'Tokyo',
+    'Asia/Shanghai': 'Shanghai',
+    'Asia/Dubai': 'Dubai'
+  };
+
+  function guessCity(){
+    try {
+      var saved = localStorage.getItem('ki-weather-city');
+      if (saved) return saved;
+    } catch(e){}
+    try {
+      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      if (TZ_CITY[tz]) return TZ_CITY[tz];
+    } catch(e){}
+    return 'Istanbul';
+  }
+
+  fetch('/app-api/public/weather?city=' + encodeURIComponent(guessCity()), {credentials: 'omit'})
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(data){
+      if (!data || !data.today) return;
+      var today = data.today;
+      var tomorrow = data.tomorrow;
+
+      // Tek satır (owner talebi 2026-09-06) — döviz barıyla simetrik,
+      // sağa yaslı kompakt gösterim. Yorum varsa aynı satırda devam eder.
+      var html = '<span class="weather-label">☀ ' + (data.city || '') + '</span>' +
+        '<span class="weather-temp-value">' + today.temp + '°C</span>' +
+        '<span class="weather-desc">' + today.description + '</span>';
+      if (data.comment) {
+        html += '<span class="weather-comment">— ' + data.comment + '</span>';
+      }
+      widget.innerHTML = html;
+      widget.title = tomorrow && tomorrow.temp
+        ? 'Yarın: ' + tomorrow.temp + '°C, ' + tomorrow.description
+        : '';
+      widget.hidden = false;
+    }).catch(function(){ /* sessizce gizli kalır */ });
+})();
+
+/* ===================== Rich Share (2026-09-06, owner talebi) ===================== */
+(function(){
+  var modal = document.getElementById('ki-share-modal');
+  var closeBtn = document.getElementById('ki-share-close');
+  var imgEl = document.getElementById('ki-share-image');
+  var titleEl = document.getElementById('ki-share-title');
+  var descEl = document.getElementById('ki-share-desc');
+  var buttonsEl = document.getElementById('ki-share-buttons');
+  if (!modal || !buttonsEl) return;
+
+  function buildPlatforms(url, title, desc){
+    var text = title;
+    var platforms = [];
+
+    // Mobilde OS'un kendi paylaşım sayfasını (Instagram dahil, telefonda
+    // kurulu her uygulamayı) açan native seçenek — varsa EN ÖNE konur.
+    if (navigator.share) {
+      platforms.push({
+        id: 'native', icon: '📤', label: 'Paylaş',
+        action: function(){
+          navigator.share({title: title, text: desc, url: url}).catch(function(){});
+        }
+      });
+    }
+
+    platforms.push({
+      id: 'x', icon: '𝕏', label: 'X',
+      action: function(){
+        openShareWindow('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url));
+      }
+    });
+    platforms.push({
+      id: 'whatsapp', icon: '💬', label: 'WhatsApp',
+      action: function(){
+        openShareWindow('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url));
+      }
+    });
+    platforms.push({
+      id: 'facebook', icon: 'f', label: 'Facebook',
+      action: function(){
+        openShareWindow('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url));
+      }
+    });
+    platforms.push({
+      id: 'linkedin', icon: 'in', label: 'LinkedIn',
+      action: function(){
+        openShareWindow('https://www.linkedin.com/sharing/share-offsite/?url=' + encodeURIComponent(url));
+      }
+    });
+    platforms.push({
+      id: 'telegram', icon: '✈', label: 'Telegram',
+      action: function(){
+        openShareWindow('https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text));
+      }
+    });
+    // Instagram: resmi bir web paylaşım/deep-link uç noktası yok (platform
+    // kısıtı) — mobilde zaten yukarıdaki "native" seçenek Instagram'ı OS
+    // paylaşım sayfasında sunuyor; masaüstünde tek gerçekçi yol linki
+    // kopyalayıp hikaye/bio'ya elle eklemek.
+    platforms.push({
+      id: 'instagram', icon: '📷', label: 'Instagram',
+      action: function(){
+        copyToClipboard(url, function(){
+          showToast('Link kopyalandı — Instagram\'da hikayene/bio\'na ekleyebilirsin');
+        });
+      }
+    });
+    platforms.push({
+      id: 'copy', icon: '🔗', label: 'Linki Kopyala',
+      action: function(){
+        copyToClipboard(url, function(){ showToast('Link kopyalandı'); });
+      }
+    });
+    return platforms;
+  }
+
+  function openShareWindow(url){
+    window.open(url, '_blank', 'noopener,noreferrer,width=600,height=500');
+  }
+
+  function copyToClipboard(text, done){
+    // Fable5'in bulduğu gerçek hata: hem Clipboard API hem execCommand
+    // başarısız olursa kullanıcıya HİÇBİR geri bildirim verilmiyordu
+    // (sessiz başarısızlık). Artık her durumda bir toast gösteriliyor.
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function(){ legacyCopy(text, done); });
+    } else {
+      legacyCopy(text, done);
+    }
+  }
+  function legacyCopy(text, done){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      var ok = document.execCommand('copy');
+      if (ok) { done(); } else { showToast('Kopyalanamadı — linki elle seç: ' + text); }
+    } catch(e) {
+      showToast('Kopyalanamadı — linki elle seç: ' + text);
+    }
+    document.body.removeChild(ta);
+  }
+
+  var toastTimer = null;
+  function showToast(msg){
+    var toast = document.getElementById('ki-share-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'ki-share-toast';
+      toast.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);' +
+        'background:#1a1a1a;color:#f7f3e9;padding:10px 18px;border-radius:20px;' +
+        'font-family:Inter,sans-serif;font-size:13px;z-index:2000;box-shadow:0 4px 16px rgba(0,0,0,.3)';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toast.style.display = 'none'; }, 2200);
+  }
+
+  function openShareModal(data){
+    titleEl.textContent = data.title || '';
+    descEl.textContent = data.desc || '';
+    if (data.image) {
+      imgEl.src = data.image;
+      imgEl.hidden = false;
+    } else {
+      imgEl.hidden = true;
+    }
+    buttonsEl.innerHTML = '';
+    buildPlatforms(data.url, data.title, data.desc).forEach(function(p){
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.innerHTML = '<span class="share-icon">' + p.icon + '</span><span>' + p.label + '</span>';
+      btn.addEventListener('click', function(){ p.action(); });
+      buttonsEl.appendChild(btn);
+    });
+    modal.showModal();
+  }
+
+  document.addEventListener('click', function(e){
+    var trigger = e.target.closest && e.target.closest('.ki-share-trigger');
+    if (!trigger) return;
+    e.preventDefault();
+    openShareModal({
+      url: trigger.dataset.shareUrl,
+      title: trigger.dataset.shareTitle,
+      desc: trigger.dataset.shareDesc,
+      image: trigger.dataset.shareImage
+    });
+  });
+
+  if (closeBtn) closeBtn.addEventListener('click', function(){ modal.close(); });
+  modal.addEventListener('click', function(e){ if (e.target === modal) modal.close(); });
+})();
+
+/* ===================== Taksonomi şeridi — katlanabilir (2026-09-06) ===================== */
+(function(){
+  var compass = document.getElementById('taxonomy-compass');
+  var toggle = document.getElementById('compass-toggle');
+  if (!compass || !toggle) return;
+  var STORAGE_KEY = 'ki-compass-collapsed';
+
+  function setCollapsed(collapsed){
+    compass.classList.toggle('collapsed', collapsed);
+    toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    try { localStorage.setItem(STORAGE_KEY, collapsed ? '1' : '0'); } catch(e){}
+  }
+
+  var saved = null;
+  try { saved = localStorage.getItem(STORAGE_KEY); } catch(e){}
+  // Mobilde varsayılan katlı (ekran alanı kıymetli); masaüstünde açık —
+  // kullanıcı elle değiştirirse (localStorage) o tercih her zaman kazanır.
+  setCollapsed(saved !== null ? saved === '1' : window.innerWidth <= 900);
+
+  toggle.addEventListener('click', function(){
+    setCollapsed(!compass.classList.contains('collapsed'));
+  });
+})();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('/sw.js').catch(function(){});
+  });
+}
+
+(function(){
+  var openBtn = document.getElementById('ki-push-open-btn');
+  var modal = document.getElementById('ki-push-modal');
+  if (!openBtn || !modal) return;
+  var closeBtn = document.getElementById('ki-push-close');
+  var saveBtn = document.getElementById('ki-push-save');
+  var disableBtn = document.getElementById('ki-push-disable');
+  var statusEl = document.getElementById('ki-push-status');
+  var bolgeBox = document.getElementById('ki-push-bolgeler');
+  var konuBox = document.getElementById('ki-push-konular');
+
+  var BOLGELER = [
+    ['TR','Türkiye'],['USA','Amerika'],['UK','İngiltere'],['EU','Avrupa Birliği'],
+    ['DE','Almanya'],['FR','Fransa'],['MNE','Karadağ'],['RS','Sırbistan'],
+    ['RU','Rusya'],['ASIA','Asya'],['UAE_MENA','BAE / MENA'],['LATAM','Güney Amerika']
+  ];
+  var KONULAR = [
+    'Ekonomi/Finans','Teknoloji','E-Ticaret','Hukuk/Adliye',
+    'Startup/Girişimcilik','Finans/Kripto Para/Borsa','Dünya/Dış Haberler',
+    'Siyaset/Politika','Çevre/İklim','Savunma Sanayi/Askeri'
+  ];
+
+  function loadSaved(){
+    try { return JSON.parse(localStorage.getItem('ki-push-prefs') || '{}'); } catch(e){ return {}; }
+  }
+  function saveLocal(p){
+    try { localStorage.setItem('ki-push-prefs', JSON.stringify(p)); } catch(e){}
+  }
+  function renderChips(){
+    var prefs = loadSaved();
+    var selB = prefs.bolgeler || [];
+    var selK = prefs.konular || [];
+    bolgeBox.innerHTML = BOLGELER.map(function(b){
+      var on = selB.indexOf(b[0]) !== -1;
+      return '<label style="font-size:11.5px;border:1px solid var(--rule);padding:4px 8px;border-radius:14px;cursor:pointer;display:inline-flex;gap:4px;align-items:center">' +
+        '<input type="checkbox" value="' + b[0] + '"' + (on ? ' checked' : '') + '> ' + b[1] + '</label>';
+    }).join('');
+    konuBox.innerHTML = KONULAR.map(function(k){
+      var on = selK.indexOf(k) !== -1;
+      return '<label style="font-size:11.5px;border:1px solid var(--rule);padding:4px 8px;border-radius:14px;cursor:pointer;display:inline-flex;gap:4px;align-items:center">' +
+        '<input type="checkbox" value="' + k + '"' + (on ? ' checked' : '') + '> ' + k + '</label>';
+    }).join('');
+  }
+  function urlBase64ToUint8Array(base64String) {
+    var padding = '='.repeat((4 - base64String.length % 4) % 4);
+    var base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    var rawData = window.atob(base64);
+    var outputArray = new Uint8Array(rawData.length);
+    for (var i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+    return outputArray;
+  }
+  function checkedValues(el){
+    return Array.prototype.slice.call(el.querySelectorAll('input:checked')).map(function(i){ return i.value; });
+  }
+
+  openBtn.addEventListener('click', function(){
+    renderChips();
+    statusEl.textContent = ('Notification' in window && Notification.permission === 'granted') ? 'Bildirimler bu cihazda aktif.' : '';
+    if ('serviceWorker' in navigator && 'PushManager' in window) {
+      navigator.serviceWorker.ready.then(function(reg){
+        return reg.pushManager.getSubscription();
+      }).then(function(sub){
+        disableBtn.style.display = sub ? 'inline-block' : 'none';
+      }).catch(function(){});
+    }
+    modal.showModal();
+  });
+  if (closeBtn) closeBtn.addEventListener('click', function(){ modal.close(); });
+  modal.addEventListener('click', function(e){ if (e.target === modal) modal.close(); });
+
+  saveBtn.addEventListener('click', function(){
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      statusEl.textContent = 'Bu tarayıcı push bildirimlerini desteklemiyor (iOS için önce Ana Ekrana Ekle yapın).';
+      return;
+    }
+    var bolgeler = checkedValues(bolgeBox);
+    var konular = checkedValues(konuBox);
+    statusEl.textContent = 'İzin isteniyor…';
+    Notification.requestPermission().then(function(perm){
+      if (perm !== 'granted') {
+        statusEl.textContent = 'Bildirim izni reddedildi.';
+        return;
+      }
+      return fetch('/app-api/push/vapid-public-key').then(function(r){ return r.json(); }).then(function(vk){
+        return navigator.serviceWorker.ready.then(function(reg){
+          return reg.pushManager.getSubscription().then(function(sub){
+            if (sub) return sub;
+            return reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(vk.public_key)
+            });
+          });
+        });
+      }).then(function(sub){
+        var sj = sub.toJSON();
+        return fetch('/app-api/push/subscribe', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            endpoint: sj.endpoint,
+            keys: sj.keys,
+            bolgeler: bolgeler,
+            konular: konular
+          })
+        });
+      }).then(function(r){
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        saveLocal({bolgeler: bolgeler, konular: konular});
+        disableBtn.style.display = 'inline-block';
+        statusEl.textContent = '✓ Kaydedildi! Seçtiğiniz bölge ve konularda anlık bildirim alacaksınız.';
+      });
+    }).catch(function(err){
+      statusEl.textContent = 'Hata: ' + (err && err.message ? err.message : 'bağlantı hatası');
+    });
+  });
+
+  disableBtn.addEventListener('click', function(){
+    navigator.serviceWorker.ready.then(function(reg){
+      return reg.pushManager.getSubscription();
+    }).then(function(sub){
+      if (!sub) return;
+      var ep = sub.endpoint;
+      return sub.unsubscribe().then(function(){
+        return fetch('/app-api/push/unsubscribe', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({endpoint: ep})
+        });
+      });
+    }).then(function(){
+      disableBtn.style.display = 'none';
+      statusEl.textContent = 'Bildirimler kapatıldı.';
+    }).catch(function(){});
+  });
+})();
+
+/* === Özelleştirilebilir Haber Filtresi (Ücretsiz Tekil + Pro Çoklu/Anahtar Kelime) & Pro Talep === */
+(function(){
+  var proModal = document.getElementById('ki-pro-modal');
+  var proModalClose = document.getElementById('ki-pro-modal-close');
+  var proModalReason = document.getElementById('ki-pro-modal-reason');
+
+  function openProModal(reasonText) {
+    if (!proModal) { window.location.href = '/pro'; return; }
+    if (proModalReason && reasonText) {
+      proModalReason.textContent = reasonText + ' Pro Destekçi (100 ₺/ay) planına özeldir.';
+    }
+    if (typeof proModal.showModal === 'function') proModal.showModal();
+  }
+  if (proModalClose && proModal) {
+    proModalClose.addEventListener('click', function(){ proModal.close(); });
+    proModal.addEventListener('click', function(e){ if (e.target === proModal) proModal.close(); });
+  }
+
+  function bindProRequestForm(formId, msgId) {
+    var form = document.getElementById(formId);
+    var msg = document.getElementById(msgId);
+    if (!form || !msg) return;
+    form.addEventListener('submit', function(e){
+      e.preventDefault();
+      var fd = new FormData(form);
+      var email = String(fd.get('email') || '').trim();
+      var note = String(fd.get('note') || '').trim();
+      var btn = form.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      msg.textContent = 'Gönderiliyor...';
+      fetch('/app-api/pro/request', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        credentials: 'include',
+        body: JSON.stringify({email: email, note: note || null})
+      }).then(function(r){ return r.json().then(function(d){ return {ok: r.ok, data: d}; }); })
+        .then(function(res){
+          msg.textContent = res.ok
+            ? (res.data.message || 'Talebiniz alındı.')
+            : (res.data.detail || 'Bir hata oluştu.');
+          if (res.ok) form.reset();
+        }).catch(function(){
+          msg.textContent = 'Bağlantı hatası, lütfen tekrar deneyin.';
+        }).finally(function(){
+          if (btn) btn.disabled = false;
+        });
+    });
+  }
+  bindProRequestForm('ki-pro-modal-form', 'ki-pro-modal-msg');
+  bindProRequestForm('ki-pro-page-form', 'ki-pro-page-msg');
+
+  var filterBar = document.getElementById('ki-filter-bar');
+  if (!filterBar) return;
+
+  var regSel = document.getElementById('ki-filter-region');
+  var topSel = document.getElementById('ki-filter-topic');
+  var multiBtn = document.getElementById('ki-filter-multi-btn');
+  var clearBtn = document.getElementById('ki-filter-clear');
+  var countEl = document.getElementById('ki-filter-count');
+  var proPanel = document.getElementById('ki-filter-pro-panel');
+  var kwInput = document.getElementById('ki-filter-kw');
+  var exclInput = document.getElementById('ki-filter-excl');
+  var saveBtn = document.getElementById('ki-filter-save-btn');
+  var presetsSel = document.getElementById('ki-filter-presets');
+  var chipsBox = document.getElementById('ki-filter-multi-chips');
+  var emptyBox = document.getElementById('ki-filter-empty');
+  var emptyReset = document.getElementById('ki-filter-empty-reset');
+
+  var multiMode = false;
+  var multiRegions = {};
+  var multiTopics = {};
+
+  function isProUser() {
+    var u = window.__KI_USER__;
+    return Boolean(u && (u.is_pro || u.role === 'pro' || u.role === 'editor' || u.role === 'admin'));
+  }
+
+  function syncProLockUI() {
+    var pro = isProUser();
+    if (proPanel) proPanel.classList.toggle('pro-locked', !pro);
+    if (presetsSel) {
+      var list = (window.__KI_USER__ && window.__KI_USER__.saved_filters) || [];
+      presetsSel.style.display = pro ? '' : 'none';
+      if (pro) {
+        presetsSel.innerHTML = '<option value="">Kayıtlı Profil Seç...</option>' +
+          list.map(function(p, idx){
+            return '<option value="' + idx + '">' + String(p.name || ('Profil ' + (idx + 1))).replace(/</g, '&lt;') + '</option>';
+          }).join('');
+      }
+    }
+  }
+
+  function applyFilter() {
+    var pro = isProUser();
+    var rVal = regSel ? regSel.value : '';
+    var tVal = topSel ? topSel.value : '';
+    var activeRegs = (pro && multiMode) ? Object.keys(multiRegions).filter(function(k){ return multiRegions[k]; }) : (rVal ? [rVal] : []);
+    var activeTops = (pro && multiMode) ? Object.keys(multiTopics).filter(function(k){ return multiTopics[k]; }) : (tVal ? [tVal] : []);
+    var kws = (pro && kwInput && kwInput.value.trim()) ? kwInput.value.toLowerCase().split(',').map(function(s){ return s.trim(); }).filter(Boolean) : [];
+    var excls = (pro && exclInput && exclInput.value.trim()) ? exclInput.value.toLowerCase().split(',').map(function(s){ return s.trim(); }).filter(Boolean) : [];
+
+    var cards = document.querySelectorAll('.front-main .lead[data-bolge], .front-main article.brief[data-bolge]');
+    var shown = 0;
+    var visibleBySection = {};
+    cards.forEach(function(el){
+      var b = el.dataset.bolge || '';
+      var t = el.dataset.topic || '';
+      var hay = el.dataset.search || '';
+      var ok = true;
+      if (activeRegs.length && activeRegs.indexOf(b) === -1) ok = false;
+      if (ok && activeTops.length && activeTops.indexOf(t) === -1) ok = false;
+      if (ok && kws.length && !kws.some(function(w){ return hay.indexOf(w) !== -1; })) ok = false;
+      if (ok && excls.length && excls.some(function(w){ return hay.indexOf(w) !== -1; })) ok = false;
+      el.style.display = ok ? '' : 'none';
+      if (ok) {
+        shown++;
+        visibleBySection[b] = (visibleBySection[b] || 0) + 1;
+      }
+    });
+
+    document.querySelectorAll('[data-section-bolge]').forEach(function(secEl){
+      var key = secEl.getAttribute('data-section-bolge');
+      secEl.style.display = visibleBySection[key] ? '' : 'none';
+    });
+
+    var hasAny = Boolean(activeRegs.length || activeTops.length || kws.length || excls.length);
+    if (clearBtn) clearBtn.hidden = !hasAny;
+    if (countEl) countEl.textContent = hasAny ? (shown + ' haber gösteriliyor') : '';
+    if (emptyBox) emptyBox.hidden = !(hasAny && shown === 0);
+  }
+
+  function resetAllFilters() {
+    if (regSel) regSel.value = '';
+    if (topSel) topSel.value = '';
+    if (kwInput) kwInput.value = '';
+    if (exclInput) exclInput.value = '';
+    multiRegions = {};
+    multiTopics = {};
+    if (chipsBox) chipsBox.querySelectorAll('.ki-chip').forEach(function(c){ c.classList.remove('active'); });
+    applyFilter();
+  }
+
+  function renderMultiChips() {
+    if (!chipsBox || chipsBox.dataset.built) return;
+    chipsBox.dataset.built = '1';
+    var html = '';
+    if (regSel) {
+      Array.prototype.slice.call(regSel.options).forEach(function(opt){
+        if (!opt.value) return;
+        html += '<button type="button" class="ki-chip" data-kind="region" data-val="' + opt.value + '">' + opt.textContent + '</button>';
+      });
+    }
+    if (topSel) {
+      Array.prototype.slice.call(topSel.options).forEach(function(opt){
+        if (!opt.value) return;
+        html += '<button type="button" class="ki-chip" data-kind="topic" data-val="' + opt.value.replace(/"/g, '&quot;') + '">' + opt.textContent + '</button>';
+      });
+    }
+    chipsBox.innerHTML = html;
+    chipsBox.addEventListener('click', function(e){
+      var btn = e.target.closest('.ki-chip');
+      if (!btn) return;
+      var kind = btn.dataset.kind;
+      var val = btn.dataset.val;
+      var map = kind === 'region' ? multiRegions : multiTopics;
+      map[val] = !map[val];
+      btn.classList.toggle('active', Boolean(map[val]));
+      applyFilter();
+    });
+  }
+
+  if (regSel) regSel.addEventListener('change', applyFilter);
+  if (topSel) topSel.addEventListener('change', applyFilter);
+  if (clearBtn) clearBtn.addEventListener('click', resetAllFilters);
+  if (emptyReset) emptyReset.addEventListener('click', resetAllFilters);
+
+  if (multiBtn) {
+    multiBtn.addEventListener('click', function(){
+      if (!isProUser()) { openProModal('Çoklu bölge ve çoklu konu kombinasyon filtresi'); return; }
+      multiMode = !multiMode;
+      renderMultiChips();
+      if (chipsBox) chipsBox.hidden = !multiMode;
+      multiBtn.classList.toggle('active', multiMode);
+      applyFilter();
+    });
+  }
+
+  [kwInput, exclInput].forEach(function(inp){
+    if (!inp) return;
+    inp.addEventListener('focus', function(){
+      if (!isProUser()) { inp.blur(); openProModal(inp.dataset.proFeature || 'Gelişmiş anahtar kelime filtresi'); }
+    });
+    inp.addEventListener('input', function(){
+      if (isProUser()) applyFilter();
+    });
+  });
+
+  if (saveBtn) {
+    saveBtn.addEventListener('click', function(){
+      if (!isProUser()) { openProModal('Kayıtlı filtre profilleri'); return; }
+      var name = window.prompt('Bu filtre profiline bir ad verin:');
+      if (!name || !name.trim()) return;
+      var existing = (window.__KI_USER__ && window.__KI_USER__.saved_filters) ? window.__KI_USER__.saved_filters.slice() : [];
+      var preset = {
+        name: name.trim(),
+        regions: multiMode ? Object.keys(multiRegions).filter(function(k){ return multiRegions[k]; }) : (regSel && regSel.value ? [regSel.value] : []),
+        topics: multiMode ? Object.keys(multiTopics).filter(function(k){ return multiTopics[k]; }) : (topSel && topSel.value ? [topSel.value] : []),
+        keywords: kwInput && kwInput.value.trim() ? kwInput.value.split(',').map(function(s){ return s.trim(); }).filter(Boolean) : [],
+        exclude_keywords: exclInput && exclInput.value.trim() ? exclInput.value.split(',').map(function(s){ return s.trim(); }).filter(Boolean) : []
+      };
+      existing.unshift(preset);
+      fetch('/app-api/me/filters', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        credentials: 'include',
+        body: JSON.stringify({filters: existing.slice(0, 10)})
+      }).then(function(r){ return r.json().then(function(d){ return {ok: r.ok, data: d}; }); })
+        .then(function(res){
+          if (!res.ok) { openProModal(res.data.detail || 'Profil kaydetme'); return; }
+          if (window.__KI_USER__) window.__KI_USER__.saved_filters = res.data.filters || [];
+          syncProLockUI();
+        }).catch(function(){});
+    });
+  }
+
+  if (presetsSel) {
+    presetsSel.addEventListener('change', function(){
+      var idx = parseInt(presetsSel.value, 10);
+      var list = (window.__KI_USER__ && window.__KI_USER__.saved_filters) || [];
+      var p = list[idx];
+      if (!p) return;
+      multiMode = true;
+      renderMultiChips();
+      if (chipsBox) chipsBox.hidden = false;
+      multiRegions = {};
+      multiTopics = {};
+      (p.regions || []).forEach(function(r){ multiRegions[r] = true; });
+      (p.topics || []).forEach(function(t){ multiTopics[t] = true; });
+      if (chipsBox) {
+        chipsBox.querySelectorAll('.ki-chip').forEach(function(c){
+          var map = c.dataset.kind === 'region' ? multiRegions : multiTopics;
+          c.classList.toggle('active', Boolean(map[c.dataset.val]));
+        });
+      }
+      if (kwInput) kwInput.value = (p.keywords || []).join(', ');
+      if (exclInput) exclInput.value = (p.exclude_keywords || []).join(', ');
+      applyFilter();
+    });
+  }
+
+  document.addEventListener('ki:user-ready', syncProLockUI);
+  syncProLockUI();
 })();

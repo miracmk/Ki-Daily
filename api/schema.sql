@@ -238,3 +238,16 @@ CREATE TABLE IF NOT EXISTS topic_alert_log (
   sent_at       TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_topic_alert_sub_time ON topic_alert_log(subscriber_id, sent_at);
+
+-- PWA Web Push Subscriptions (Bölge & Konu Özelleştirilebilir Bildirimler)
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  bolgeler TEXT NOT NULL DEFAULT '[]',
+  konular TEXT NOT NULL DEFAULT '[]',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

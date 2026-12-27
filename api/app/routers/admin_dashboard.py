@@ -10,7 +10,7 @@ import io
 import json
 import os
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Cookie, Response, Request, BackgroundTasks
+from fastapi import APIRouter, HTTPException, Cookie, Response, Request, BackgroundTasks, UploadFile, File
 from fastapi.responses import HTMLResponse, StreamingResponse
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
@@ -22,6 +22,9 @@ from ..db import db_session
 from .send import get_admin_settings, render_digest_html
 from ..exports import get_subscribers_for_export, escape_csv_cell, EXPORT_COLUMNS
 from ..roles import ROLES, normalize_role, role_label, has_at_least
+from .subs import CONSENT_TEXT_VERSION
+
+IMPORT_MAX_ROWS = 5000
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -154,8 +157,7 @@ def get_dashboard_data(conn) -> dict:
     # Türkiye/Rusya/Avrupa/Orta Doğu/... hiçbir gerçek veriyle eşleşmiyordu)
     # email_click=3, web_view=2, email_open=0
     regions = [
-        "Türkiye", "E-Ticaret", "Amerika", "İngiltere", "Avrupa Birliği",
-        "Çin", "Rusya", "Tayland", "BAE/MENA",
+        "TR", "USA", "UK", "EU", "DE", "FR", "MNE", "RS", "RU", "ASIA", "UAE_MENA", "LATAM",
     ]
 
     region_scores = {}
@@ -1069,6 +1071,23 @@ async def list_subscribers_page(
             <a href="/app-api/admin/dashboard" class="back">&larr; Dashboard'a dön</a>
             <h1>Aboneler / Rol Yönetimi</h1>
             <p style="color:#666;font-size:13px;">Toplam {total} abone. Rol değişiklikleri denetim kaydına ({total} kayıt değil, ayrı bir günlük) yazılır.</p>
+        </div>
+
+        <div class="card" id="import-card">
+            <h1 style="font-size:16px">⬆ Abone İçe Aktarma (CSV)</h1>
+            <p style="color:#666;font-size:13px;margin-top:0">
+                Zaten onay vermiş bilinen bir abone listesini toplu ekle. Zorunlu kolon: <code>email</code>.
+                İsteğe bağlı: <code>first_name, last_name, phone, address, role</code>. Var olan e-postalar
+                güncellenir, yeni olanlar doğrudan <strong>aktif</strong> abone olarak eklenir (çift onay YOK).
+            </p>
+            <form id="import-form">
+                <input type="file" id="import-file" name="file" accept=".csv" required>
+                <button type="submit">İçe Aktar</button>
+            </form>
+            <div id="import-result" style="margin-top:12px;font-size:13px"></div>
+        </div>
+
+        <div class="card">
             <form class="filters" method="get">
                 <input type="text" name="q" placeholder="E-posta / isim ara" value="{q}">
                 <select name="role">
@@ -1116,6 +1135,35 @@ async def list_subscribers_page(
                     msg.classList.add('err');
                     sel.value = sel.getAttribute('data-current');
                 }});
+            }});
+        }});
+
+        document.getElementById('import-form').addEventListener('submit', function(e){{
+            e.preventDefault();
+            var fileInput = document.getElementById('import-file');
+            var resultEl = document.getElementById('import-result');
+            if (!fileInput.files.length) return;
+            var fd = new FormData();
+            fd.append('file', fileInput.files[0]);
+            resultEl.textContent = 'Yükleniyor…';
+            resultEl.style.color = '#666';
+            fetch('/app-api/admin/subscribers/import', {{
+                method: 'POST', credentials: 'include', body: fd
+            }}).then(function(r){{
+                return r.json().then(function(data){{ return {{ ok: r.ok, data: data }}; }});
+            }}).then(function(res){{
+                if (!res.ok) throw new Error(res.data.detail || 'İçe aktarma başarısız');
+                var d = res.data;
+                resultEl.style.color = '#0a0';
+                var msg = d.created + ' yeni, ' + d.updated + ' güncellendi, ' + d.skipped + ' atlandı.';
+                if (d.errors && d.errors.length) {{
+                    msg += ' Notlar: ' + d.errors.join(' · ');
+                }}
+                resultEl.textContent = msg;
+                setTimeout(function(){{ location.reload(); }}, 1800);
+            }}).catch(function(e){{
+                resultEl.style.color = '#a00';
+                resultEl.textContent = e.message || 'Hata';
             }});
         }});
         </script>
@@ -1171,6 +1219,108 @@ async def update_subscriber_role(
     except Exception as e:
         logger.exception(f"Error updating role for subscriber {subscriber_id}: {e}")
         raise HTTPException(status_code=500, detail="Rol güncelleme hatası")
+
+
+@router.post('/admin/subscribers/import')
+async def import_subscribers_csv(
+    file: UploadFile = File(...),
+    kid_sess: Optional[str] = Cookie(None),
+):
+    """
+    Toplu abone içe aktarma (CSV) — owner talebi (2026-09-06), "upgrade" bölümü.
+    Beklenen başlıklar EXPORT_COLUMNS'un bir alt kümesi olabilir; TEK ZORUNLU
+    kolon 'email'. Var olan e-posta güncellenir (boş olmayan alanlar), yoksa
+    doğrudan status='active' ile eklenir — bu ZATEN onay vermiş bilinen bir
+    listenin toplu aktarımı olduğu varsayılır, çift-onay akışı ATLANIR.
+    """
+    admin = get_admin_user(kid_sess)
+
+    if not file.filename or not file.filename.lower().endswith('.csv'):
+        raise HTTPException(status_code=400, detail="Sadece .csv dosyası kabul edilir")
+
+    raw = await file.read()
+    try:
+        text = raw.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="Dosya UTF-8 formatında değil")
+
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames or 'email' not in [f.strip().lower() for f in reader.fieldnames]:
+        raise HTTPException(status_code=400, detail="CSV başlığında 'email' kolonu zorunlu")
+
+    # Başlıkları normalize et (büyük/küçük harf ve boşluk toleransı)
+    field_map = {f.strip().lower(): f for f in reader.fieldnames}
+
+    def _get(row: dict, key: str) -> Optional[str]:
+        src = field_map.get(key)
+        if not src:
+            return None
+        val = (row.get(src) or "").strip()
+        return val or None
+
+    created = updated = skipped = 0
+    errors: list[str] = []
+    valid_roles = set(ROLES)
+
+    with db_session() as conn:
+        for i, row in enumerate(reader, start=2):  # satır 1 = header
+            if i - 1 > IMPORT_MAX_ROWS:
+                errors.append(f"Satır {i}: {IMPORT_MAX_ROWS} satır sınırı aşıldı, kalan satırlar atlandı")
+                break
+            email = _get(row, 'email')
+            if not email or '@' not in email:
+                skipped += 1
+                errors.append(f"Satır {i}: geçersiz/boş e-posta, atlandı")
+                continue
+            email = email.lower()
+
+            first_name = _get(row, 'first_name')
+            last_name = _get(row, 'last_name')
+            phone = _get(row, 'phone')
+            address = _get(row, 'address')
+            role = _get(row, 'role')
+            if role and role not in valid_roles:
+                errors.append(f"Satır {i}: bilinmeyen rol '{role}', 'newsletter' olarak bırakıldı")
+                role = None
+
+            try:
+                existing = conn.execute(
+                    "SELECT id FROM subscribers WHERE email = ?", (email,)
+                ).fetchone()
+                if existing:
+                    conn.execute(
+                        """UPDATE subscribers SET
+                               first_name = COALESCE(?, first_name),
+                               last_name = COALESCE(?, last_name),
+                               phone = COALESCE(?, phone),
+                               address = COALESCE(?, address),
+                               role = COALESCE(?, role),
+                               updated_at = datetime('now')
+                             WHERE id = ?""",
+                        (first_name, last_name, phone, address, role, existing['id'])
+                    )
+                    updated += 1
+                else:
+                    conn.execute(
+                        """INSERT INTO subscribers
+                               (email, status, consent_text_version,
+                                first_name, last_name, phone, address, role, confirmed_at)
+                           VALUES (?, 'active', ?, ?, ?, ?, ?, ?, datetime('now'))""",
+                        (email, CONSENT_TEXT_VERSION, first_name, last_name, phone, address,
+                         role or 'newsletter')
+                    )
+                    created += 1
+            except Exception as e:
+                skipped += 1
+                errors.append(f"Satır {i}: {e}")
+
+    logger.info(
+        f"Admin {admin['email']} CSV içe aktarımı: {created} yeni, {updated} güncellendi, {skipped} atlandı"
+    )
+    return {
+        "ok": True, "created": created, "updated": updated, "skipped": skipped,
+        "errors": errors[:50],  # yanıtı şişirmesin
+    }
 
 
 @router.get('/admin/role-changes')

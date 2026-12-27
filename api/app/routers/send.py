@@ -16,6 +16,7 @@ from ..mailer import send_email
 from ..roles import is_member, has_at_least, normalize_role, role_label as role_label_fn
 from ..tokens import create_token
 from ..day_themes import resolve_theme, sort_sections_by_theme
+from .public import get_weather
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -61,20 +62,25 @@ def _send_webhook_notification(event: str, data: dict) -> None:
         logger.warning(f"Webhook error ({event}): {e}")
 
 
+# 2026-09-06 — 12 bölge taksonomi göçü. generator/taxonomy.py ile AYNI
+# değerler olmalı (elle senkron — kidaily-api container'ı generator/'ı
+# GÖREMİYOR, bkz. docker-compose.yml mount'ları, o yüzden import edilemiyor).
 BOLGE_ORDER = [
-    "Türkiye", "E-Ticaret", "Amerika", "İngiltere", "Avrupa Birliği",
-    "Çin", "Rusya", "Tayland", "BAE/MENA",
+    "TR", "USA", "UK", "EU", "DE", "FR", "MNE", "RS", "RU", "ASIA", "UAE_MENA", "LATAM",
 ]
 BOLGE_LABELS = {
-    "Türkiye": "🇹🇷 Türkiye",
-    "E-Ticaret": "🛒 E-Ticaret",
-    "Amerika": "🇺🇸 Amerika",
-    "İngiltere": "🇬🇧 İngiltere",
-    "Avrupa Birliği": "🇪🇺 Avrupa Birliği",
-    "Çin": "🇨🇳 Çin",
-    "Rusya": "🇷🇺 Rusya",
-    "Tayland": "🇹🇭 Tayland",
-    "BAE/MENA": "🇦🇪 BAE / MENA",
+    "TR": "🇹🇷 Türkiye",
+    "USA": "🇺🇸 Amerika",
+    "UK": "🇬🇧 İngiltere",
+    "EU": "🇪🇺 Avrupa Birliği",
+    "DE": "🇩🇪 Almanya",
+    "FR": "🇫🇷 Fransa",
+    "MNE": "🇲🇪 Karadağ",
+    "RS": "🇷🇸 Sırbistan",
+    "RU": "🇷🇺 Rusya",
+    "ASIA": "🌏 Asya",
+    "UAE_MENA": "🇦🇪 BAE / MENA",
+    "LATAM": "🌎 Güney Amerika",
 }
 
 
@@ -101,6 +107,16 @@ async def send_digest_to_subscribers(job_id: int, edition_issue: int):
 
         logger.info(f"Fetched edition {edition_issue} JSON, {len(edition_data.get('sections', []))} sections")
 
+        # Hava durumu — owner talebi (2026-09-06): dijeste kısa, tek satırlık
+        # bir bölüm. Tüm abonelere TEK sefer çekilir (aboneye özel değil,
+        # /public/weather zaten kendi 30 dk cache'ine sahip). Başarısız
+        # olursa digest boş kalmaz, sadece o bölüm gösterilmez.
+        weather_data = None
+        try:
+            weather_data = await get_weather()
+        except Exception as e:
+            logger.warning(f"Digest için hava durumu alınamadı: {e}")
+
         # Get active subscribers (excluding bounced — defense in depth)
         with db_session() as conn:
             subscribers = conn.execute(
@@ -119,7 +135,7 @@ async def send_digest_to_subscribers(job_id: int, edition_issue: int):
 
             try:
                 # Render email HTML
-                html_body = render_digest_html(edition_data, sub_id, edition_issue)
+                html_body = render_digest_html(edition_data, sub_id, edition_issue, weather=weather_data)
 
                 # Send email
                 if send_email(
@@ -209,7 +225,7 @@ def get_admin_settings() -> Dict[str, str]:
     return defaults
 
 
-def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: int, role_override: Optional[str] = None) -> str:
+def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: int, role_override: Optional[str] = None, weather: Optional[Dict] = None) -> str:
     """
     Render digest email HTML from edition JSON
     Personalize: subscriber'ın personalize flag'ı varsa, dont_want tercihlerini çıkar.
@@ -389,6 +405,15 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
         loader=FileSystemLoader(str(Path(__file__).resolve().parent.parent.parent / "templates")),
         autoescape=True,
     )
+    # Hava durumu — dijestte tek satırlık kısa özet (owner talebi 2026-09-06).
+    # weather.today boşsa (upstream düştüyse) satır hiç gösterilmez.
+    weather_line = None
+    if weather and weather.get("today"):
+        today_w = weather["today"]
+        weather_line = f"{weather.get('city', '')}: {today_w.get('temp')}°C, {today_w.get('description', '')}"
+        if weather.get("comment"):
+            weather_line += f" — {weather['comment']}"
+
     template = env.get_template("email_digest.html")
     return template.render(
         header_text=header_text,
@@ -410,6 +435,7 @@ def render_digest_html(edition_data: Dict, subscriber_id: int, edition_issue: in
         theme_title=theme_title,
         theme_tagline=theme_tagline,
         theme_emoji=theme_emoji,
+        weather_line=weather_line,
     )
 
 

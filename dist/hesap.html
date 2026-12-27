@@ -3,6 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function(){
+  try{
+    var t = localStorage.getItem('ki-theme');
+    var f = localStorage.getItem('ki-fontsize');
+    if (t) document.documentElement.setAttribute('data-theme', t);
+    if (f) document.documentElement.setAttribute('data-fontsize', f);
+  } catch(e){}
+})();
+</script>
 <title>Hesabım — Ki Business Daily</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -14,19 +24,38 @@
   :root{
     --ink:#1a1a1a; --paper:#f7f3e9; --paper-2:#efe8d8; --rule:#1a1a1a;
     --accent:#7a1f1f; --muted:#5a5347;
+    --card-bg:#fffef9; --card-border:#e0d7c0; --input-bg:#ffffff;
+    --shadow-sm:0 1px 2px rgba(26,26,26,.05); --shadow-md:0 2px 10px rgba(26,26,26,.07);
     --font-serif:'Source Serif 4',Georgia,'Times New Roman',serif;
     --font-sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    --font-scale:1;
+  }
+  html[data-fontsize="sm"]{ --font-scale:0.92 }
+  html[data-fontsize="lg"]{ --font-scale:1.14 }
+  html[data-theme="dark"]{
+    --ink:#e8e3d8; --paper:#18160f; --paper-2:#221f16; --rule:#3d3728;
+    --accent:#e0847a; --muted:#a89f8f;
+    --card-bg:#201d15; --card-border:#3d3728; --input-bg:#18160f;
+    --shadow-sm:0 1px 2px rgba(0,0,0,.35); --shadow-md:0 4px 16px rgba(0,0,0,.4);
   }
   *{box-sizing:border-box}
   body{
     margin:0; background:var(--paper); color:var(--ink);
     font-family:var(--font-serif); line-height:1.6;
+    font-size:calc(15px * var(--font-scale));
+    transition:background-color .15s ease, color .15s ease;
   }
   .wrap{max-width:1040px;margin:0 auto;padding:0 18px}
   header.masthead{border-bottom:5px double var(--rule); padding:16px 0 8px}
-  .masthead .top-rule{display:flex;justify-content:space-between;font-size:11px;
+  .masthead .top-rule{display:flex;justify-content:space-between;align-items:center;font-size:11px;
     letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
     border-bottom:1px solid var(--rule);padding-bottom:5px;margin-bottom:8px}
+  .masthead .top-rule-left{display:flex;gap:10px;flex-wrap:wrap}
+  .reader-controls{display:flex;gap:6px}
+  .reader-controls button{padding:3px 8px;font-size:12px;background:none;color:var(--muted);
+    border:1px solid var(--card-border);border-radius:4px;text-transform:none;font-weight:400;
+    box-shadow:none}
+  .reader-controls button:hover{background:var(--paper-2);color:var(--ink)}
   .masthead .nameplate{display:flex;align-items:center;justify-content:center;gap:14px;margin:2px 0}
   .masthead .nameplate .flourish{color:var(--accent);font-size:15px;letter-spacing:.3em}
   .masthead .brand-mark{display:inline-flex;flex:0 0 auto}
@@ -34,49 +63,90 @@
   .masthead h1{text-align:center;font-size:60px;font-weight:900;letter-spacing:.01em;margin:0;line-height:1}
   .masthead h1 a{color:var(--ink);text-decoration:none}
   .masthead .tagline{text-align:center;font-style:italic;color:var(--muted);font-size:13px;margin:6px 0 10px}
-  main{padding:26px 0 10px}
+  main{padding:26px 0 40px}
   a{color:var(--accent)}
-  .card{background:#fffef9;border:1px solid #d8cfba;padding:20px;margin:20px 0;border-radius:4px}
-  .form-group{margin:20px 0}
-  label{display:block;margin-bottom:8px;font-family:var(--font-sans);font-weight:500;text-transform:uppercase;font-size:13px}
-  input, select, textarea{width:100%;padding:10px;border:1px solid #d8cfba;border-radius:4px;font-family:var(--font-serif);font-size:14px}
-  button{padding:10px 20px;background:var(--ink);color:var(--paper);border:none;border-radius:4px;cursor:pointer;font-family:var(--font-sans);font-weight:500;text-transform:uppercase}
+  h2{font-size:22px;margin:0 0 4px}
+  h3{font-size:16px}
+  .card{background:var(--card-bg);border:1px solid var(--card-border);padding:24px;margin:20px 0;
+    border-radius:10px;box-shadow:var(--shadow-sm);transition:background-color .15s ease,border-color .15s ease}
+  .form-group{margin:18px 0}
+  label{display:block;margin-bottom:7px;font-family:var(--font-sans);font-weight:600;
+    text-transform:uppercase;font-size:12px;letter-spacing:.03em;color:var(--muted)}
+  input, select, textarea{width:100%;padding:11px 12px;border:1px solid var(--card-border);
+    border-radius:6px;font-family:var(--font-serif);font-size:14px;background:var(--input-bg);
+    color:var(--ink);transition:border-color .15s ease, box-shadow .15s ease}
+  input:focus, select:focus, textarea:focus{outline:none;border-color:var(--accent);
+    box-shadow:0 0 0 3px rgba(122,31,31,.12)}
+  input[type=checkbox], input[type=radio]{width:auto;accent-color:var(--accent)}
+  button{padding:11px 20px;background:var(--ink);color:var(--paper);border:none;border-radius:6px;
+    cursor:pointer;font-family:var(--font-sans);font-weight:600;font-size:13px;letter-spacing:.02em;
+    text-transform:uppercase;box-shadow:var(--shadow-sm);transition:background-color .15s ease,transform .1s ease}
   button:hover{background:var(--accent)}
-  .msg{padding:10px;margin:10px 0;border-radius:4px;font-size:13px}
+  button:active{transform:translateY(1px)}
+  .msg{padding:11px 14px;margin:12px 0;border-radius:6px;font-size:13px;font-family:var(--font-sans)}
   .msg.success{background:#d4edda;color:#155724}
   .msg.error{background:#f8d7da;color:#721c24}
+  html[data-theme="dark"] .msg.success{background:#193a24;color:#8fd9a5}
+  html[data-theme="dark"] .msg.error{background:#3d1c20;color:#f0a3ac}
   .preferences{list-style:none;padding:0}
-  .preferences li{margin:10px 0;padding:10px;border:1px solid #d8cfba;border-radius:4px}
-  footer{border-top:1px solid #d8cfba;margin-top:40px;padding:20px 0;font-family:var(--font-sans);font-size:13px;color:var(--muted)}
+  .preferences li{margin:10px 0;padding:10px;border:1px solid var(--card-border);border-radius:6px}
+  footer{border-top:1px solid var(--card-border);margin-top:40px;padding:20px 0;
+    font-family:var(--font-sans);font-size:13px;color:var(--muted)}
   footer a{color:var(--muted)}
   #account-section{display:none}
   #login-section{display:block}
-  .field-group{margin:10px 0}
-  .field-group label{display:flex;gap:8px;align-items:flex-start}
-  .field-group input[type=checkbox]{margin-top:3px}
-  .preferences-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
-  .preference-item{padding:10px;border:1px solid #d8cfba;border-radius:4px}
-  .preference-item-title{margin:0 0 8px;font-weight:bold;font-size:14px}
-  .preference-item input[type=radio]{margin-right:8px}
+  .field-group{margin:12px 0}
+  .field-group label{display:flex;gap:8px;align-items:flex-start;text-transform:none;
+    font-weight:400;font-size:14px;font-family:var(--font-serif);color:var(--ink)}
+  .field-group input[type=checkbox]{width:auto;margin-top:3px}
+
+  /* Bölge tercihleri — hizalı, sabit yükseklikli kartlar */
+  .preferences-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  .preference-item{display:flex;flex-direction:column;padding:14px;border:1px solid var(--card-border);
+    border-radius:8px;background:var(--paper-2)}
+  .preference-item-title{margin:0 0 10px;font-weight:700;font-size:14px;font-family:var(--font-sans)}
+  .preference-item label{display:flex;align-items:center;gap:6px;text-transform:none;font-weight:400;
+    font-size:13px;font-family:var(--font-serif);color:var(--ink);margin-bottom:6px;cursor:pointer}
+  .preference-item label:last-of-type{margin-bottom:0}
+  .preference-item input[type=radio]{width:auto;margin:0}
+
+  /* İlgi alanları — çoklu seçim: eşit yükseklikli, hizalanmış grid hücreleri
+     (owner "kaymış" dedi — sebep: auto-fill genişliği metin uzunluğuna göre
+     satır satır kayıyordu; sabit sütun sayısı + align-items:stretch ile çözüldü) */
+  .interests-multiselect{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 14px;
+    align-items:stretch}
+  .interest-check{display:flex !important;align-items:center;gap:9px;font-size:13px;
+    padding:10px 12px;border:1px solid var(--card-border);border-radius:8px;cursor:pointer;
+    background:var(--paper-2);transition:border-color .15s ease,background-color .15s ease}
+  .interest-check:hover{border-color:var(--accent)}
+  .interest-check input[type=checkbox]{width:auto;margin:0;flex:0 0 auto;accent-color:var(--accent)}
+  @media (max-width:720px){ .interests-multiselect{grid-template-columns:repeat(2,1fr)} }
+  @media (max-width:460px){ .interests-multiselect{grid-template-columns:1fr} }
 
   /* D3 — Rol sekmeleri, terfi kartı, kilitli önizleme */
-  .tabs{display:flex;gap:4px;border-bottom:2px solid var(--rule);margin:24px 0 0;flex-wrap:wrap}
-  .tab-btn{padding:9px 16px;background:none;border:1px solid var(--rule);border-bottom:none;
-    border-radius:4px 4px 0 0;cursor:pointer;font-family:var(--font-sans);font-size:12px;
-    text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-  .tab-btn.active{background:var(--ink);color:var(--paper)}
+  .tabs{display:flex;gap:2px;border-bottom:2px solid var(--rule);margin:28px 0 0;flex-wrap:wrap}
+  .tab-btn{padding:10px 18px;background:none;border:1px solid transparent;border-bottom:none;
+    border-radius:6px 6px 0 0;cursor:pointer;font-family:var(--font-sans);font-size:12px;
+    font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);
+    box-shadow:none;transition:background-color .15s ease,color .15s ease}
+  .tab-btn:hover{color:var(--ink);background:var(--paper-2)}
+  .tab-btn.active{background:var(--ink);color:var(--paper);border-color:var(--rule)}
   .tab-panel{display:none;padding-top:4px}
-  .tab-panel.active{display:block}
-  .role-promo{background:#fdf3f0;border:1px solid var(--accent);border-radius:4px;
-    padding:16px 44px 16px 20px;margin:20px 0;position:relative}
+  .tab-panel.active{display:block;animation:ki-fade-in .18s ease}
+  @keyframes ki-fade-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+  .role-promo{background:#fdf3f0;border:1px solid var(--accent);border-radius:8px;
+    padding:16px 44px 16px 20px;margin:20px 0;position:relative;box-shadow:var(--shadow-sm)}
+  html[data-theme="dark"] .role-promo{background:#2a1a17}
   .role-promo h3{margin:0 0 6px;color:var(--accent);font-size:16px}
   .role-promo p{margin:0;font-size:14px}
   .role-promo .close-promo{position:absolute;top:8px;right:8px;background:none;color:var(--muted);
-    border:none;padding:4px 8px;text-transform:none;font-size:16px}
+    border:none;padding:4px 8px;text-transform:none;font-size:16px;box-shadow:none}
+  .role-promo .close-promo:hover{background:none;color:var(--ink)}
   .locked-card{position:relative}
   .locked-card .locked-content{filter:blur(5px);pointer-events:none;user-select:none}
   .locked-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
-    justify-content:center;text-align:center;background:rgba(247,243,233,.6);padding:20px}
+    justify-content:center;text-align:center;background:rgba(247,243,233,.72);padding:20px;border-radius:10px}
+  html[data-theme="dark"] .locked-overlay{background:rgba(24,22,15,.8)}
   .locked-overlay p{max-width:320px;margin:0 0 12px;font-family:var(--font-sans);font-size:13px}
   .locked-overlay button{text-transform:none}
 </style>
@@ -85,8 +155,15 @@
 <header class="masthead">
   <div class="wrap">
     <div class="top-rule">
-      <span>Yapay Zekâ Bülteni</span>
-      <span>daily.kibusiness.co</span>
+      <span class="top-rule-left">
+        <span>Yapay Zekâ Bülteni</span>
+        <span>daily.kibusiness.co</span>
+      </span>
+      <div class="reader-controls" id="reader-controls" aria-label="Okuma ayarları">
+        <button type="button" data-action="theme" title="Koyu/açık tema">🌓</button>
+        <button type="button" data-action="fontsize-dec" title="Yazıyı küçült">A−</button>
+        <button type="button" data-action="fontsize-inc" title="Yazıyı büyüt">A+</button>
+      </div>
     </div>
     <div class="nameplate">
       <a href="/" class="brand-mark"><img src="/static/logo-mark.png" alt="Ki Business Daily" width="40" height="46"></a>
@@ -244,8 +321,9 @@
         <label style="display:block;margin-top:20px">
           <input type="checkbox" id="topic-alerts-switch">
           <strong>Takip ettiğim konularda yeni haber çıktığında e-posta ile uyar</strong>
+          <span style="display:inline-block;padding:1px 6px;border-radius:999px;background:var(--accent);color:#fff;font-size:11px;font-weight:700;margin-left:6px">Pro · 100 ₺/ay</span>
         </label>
-        <p style="margin:6px 0 0;color:var(--muted);font-size:12px">Aynı konuda en fazla 20 saatte bir e-posta gönderilir.</p>
+        <p style="margin:6px 0 0;color:var(--muted);font-size:12px">Aynı konuda en fazla 20 saatte bir e-posta gönderilir. Konu uyarıları AI &amp; e-posta altyapısını finanse eden <a href="/pro">Pro Destekçi</a> planına özeldir.</p>
         <button type="button" id="btn-save-prefs" style="margin-top:20px">Kaydet</button>
       </div>
     </div>
@@ -334,8 +412,9 @@
         <p>Bu sayfayı farklı bir rolün gördüğü şekilde önizle (verilerin hâlâ senin, sadece arayüz simüle ediliyor).</p>
         <select id="view-as-select" style="width:auto;display:inline-block">
           <option value="">Kendi rolüm (Yönetici)</option>
-          <option value="newsletter">Bülten Abonesi</option>
-          <option value="kbd">KBD Abonesi</option>
+          <option value="newsletter">Ücretsiz Abone</option>
+          <option value="kbd">Ücretsiz Üye</option>
+          <option value="pro">Pro Destekçi (100 ₺/ay)</option>
           <option value="editor">Editör</option>
         </select>
       </div>
@@ -349,6 +428,38 @@
   </div>
 </footer>
 <script>
+(function(){
+  // Tema/yazı boyutu kontrolleri — ana site (ki-daily.js) ile aynı desen/localStorage anahtarları.
+  var FONT_SIZES = ['sm', 'md', 'lg'];
+  var root = document.documentElement;
+  var controls = document.getElementById('reader-controls');
+  if (controls) {
+    function currentFontIdx(){
+      var idx = FONT_SIZES.indexOf(root.getAttribute('data-fontsize') || 'md');
+      return idx === -1 ? 1 : idx;
+    }
+    function setTheme(theme){
+      root.setAttribute('data-theme', theme);
+      try { localStorage.setItem('ki-theme', theme); } catch(e){}
+    }
+    function setFontsize(size){
+      root.setAttribute('data-fontsize', size);
+      try { localStorage.setItem('ki-fontsize', size); } catch(e){}
+    }
+    controls.querySelectorAll('button').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var action = btn.getAttribute('data-action');
+        if (action === 'theme') {
+          setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+        } else if (action === 'fontsize-inc') {
+          setFontsize(FONT_SIZES[Math.min(currentFontIdx() + 1, FONT_SIZES.length - 1)]);
+        } else if (action === 'fontsize-dec') {
+          setFontsize(FONT_SIZES[Math.max(currentFontIdx() - 1, 0)]);
+        }
+      });
+    });
+  }
+})();
 (function(){
   var loginSection = document.getElementById('login-section');
   var accountSection = document.getElementById('account-section');
@@ -374,8 +485,8 @@
   var rolePromoClose = document.getElementById('role-promo-close');
   var btnUpgradeKbd = document.getElementById('btn-upgrade-kbd');
 
-  // D3 — Rol sekmeleri
-  var ROLE_RANK = {newsletter: 0, kbd: 1, editor: 2, admin: 3};
+  // D3 — Rol sekmeleri (Free + Pro 100 TL/ay)
+  var ROLE_RANK = {newsletter: 0, kbd: 1, pro: 2, editor: 3, admin: 4};
   function hasAtLeast(role, min) {
     return (ROLE_RANK[role] || 0) >= (ROLE_RANK[min] || 0);
   }
@@ -399,26 +510,28 @@
     });
   }
 
-  // 2026-09-05 DÜZELTME: bu liste daha önce hayali bir taksonomiydi (Türkiye/Rusya/
-  // Avrupa/Orta Doğu/Asya/Amerika/Afrika/Okyanusya/Genel) — gerçek içerik pipeline'ının
-  // kullandığı article.bolge değerleriyle (build.py:BOLGE_ORDER) HİÇ örtüşmüyordu, yani
-  // buradan kaydedilen bölge tercihleri send.py'deki dont_want filtresinde asla eşleşmiyordu.
+  // 2026-09-06 — 12 bölge taksonomi göçü. Değerler artık KOD (generator/
+  // taxonomy.py:BOLGE_ORDER ile birebir aynı — elle senkron, bu dosya build.py
+  // tarafından üretilmiyor). BOLGE_LABELS sadece görüntü içindir.
   var BOLGE_LIST = [
-    "Türkiye", "E-Ticaret", "Amerika", "İngiltere", "Avrupa Birliği",
-    "Çin", "Rusya", "Tayland", "BAE/MENA"
+    "TR", "USA", "UK", "EU", "DE", "FR", "MNE", "RS", "RU", "ASIA", "UAE_MENA", "LATAM"
   ];
+  var BOLGE_LABELS = {
+    TR: "Türkiye", USA: "Amerika", UK: "İngiltere", EU: "Avrupa Birliği",
+    DE: "Almanya", FR: "Fransa", MNE: "Karadağ", RS: "Sırbistan",
+    RU: "Rusya", ASIA: "Asya", UAE_MENA: "BAE / MENA", LATAM: "Güney Amerika"
+  };
 
-  // Owner talebi (2026-09-05) — "ilgi alanları" bölgeden AYRI bir taksonomi
-  // (topic_type='ilgi_alani', me.py:ALLOWED_TOPIC_TYPES zaten destekliyordu ama
-  // hiçbir frontend bunu hiç kullanmıyordu). Kaynak: ki_daily_pipeline/sources.py
-  // TOPIC_FEEDS/ILGI_ALANLARI ile BİREBİR AYNI TUTULMALI (Dalga 3'te 3 yeni
-  // konu eklendi: Kültür Sanat, Gündem, Yemek ve Gastronomi — 2026-09-06).
+  // 2026-09-06 — owner'ın kanonik 25'lik listesine göç (24 + E-Ticaret).
+  // Kaynak: ki_daily_pipeline/sources.py ILGI_ALANLARI ile BİREBİR AYNI
+  // TUTULMALI (elle senkron).
   var ILGI_ALANI_LIST = [
-    "Ekonomi", "Finans ve Borsa", "Teknoloji", "Yapay Zeka", "Girişimcilik",
-    "E-Ticaret", "Spor", "Moda", "Sağlık", "Bilim",
-    "Enerji", "Emlak", "Mimari", "Ev Ekonomisi", "Otomotiv",
-    "Turizm ve Seyahat", "Eğitim", "Hukuk ve Regülasyon", "Siyaset", "Çevre ve İklim",
-    "Kültür Sanat", "Gündem", "Yemek ve Gastronomi"
+    "Gündem/Son Dakika", "Siyaset/Politika", "Dünya/Dış Haberler", "Ekonomi/Finans",
+    "Teknoloji", "Bilim/Uzay", "Spor", "Otomotiv", "Seyahat/Turizm", "Yemek/Gastronomi",
+    "Emlak/Gayrimenkul", "Yaşam/Sosyal Yaşam", "Kültür/Sanat", "Magazin/Cemiyet",
+    "Sağlık/Beslenme", "Eğitim/Kariyer", "Çevre/İklim", "Hava Durumu/Meteoroloji",
+    "Hukuk/Adliye", "Medya/Televizyon", "Kadın/Aile", "Finans/Kripto Para/Borsa",
+    "Savunma Sanayi/Askeri", "Startup/Girişimcilik", "E-Ticaret"
   ];
 
   function showMsg(msg, isError) {
@@ -625,9 +738,7 @@
       digestRadio.checked = true;
     }
 
-    // Tercihler grid'ini oluştur (bölge VE ilgi alanı — 2 farklı topic_type,
-    // radio "name" çakışmasın diye önekli: aynı etiket iki listede de olabilir,
-    // ör. "E-Ticaret" hem bölge hem ilgi alanı).
+    // Tercihler grid'ini oluştur (bölge VE ilgi alanı — 2 farklı topic_type).
     function renderPrefGrid(list, prefix, topicType, targetEl){
       var html = '<div class="preferences-grid">';
       list.forEach(function(key){
@@ -636,8 +747,9 @@
         var source = pref ? pref.source : '';
         var radioName = prefix + ':' + key;
 
+        var displayLabel = (topicType === 'bolge' && BOLGE_LABELS[key]) ? BOLGE_LABELS[key] : key;
         html += '<div class="preference-item" data-topic="' + key + '">';
-        html += '<p class="preference-item-title">' + key + '</p>';
+        html += '<p class="preference-item-title">' + displayLabel + '</p>';
         html += '<label><input type="radio" name="' + radioName + '" value="want"' + (level === 'want' ? ' checked' : '') + '> İlgili</label>';
         html += '<label><input type="radio" name="' + radioName + '" value="dont_want"' + (level === 'dont_want' ? ' checked' : '') + '> İlgili değil</label>';
         if (source === 'explicit') {
@@ -649,7 +761,23 @@
       targetEl.innerHTML = html;
     }
     renderPrefGrid(BOLGE_LIST, 'bolge', 'bolge', preferencesList);
-    renderPrefGrid(ILGI_ALANI_LIST, 'ilgi', 'ilgi_alani', document.getElementById('interests-list'));
+
+    // İlgi alanları — owner talebi (2026-09-06): 24 kalemlik grid yerine tek
+    // kontrollü çoklu-seçim listesi ("işaretle = ilgileniyorum") daha
+    // hızlı/kolay. Her satır TEK bir checkbox: işaretli→'want', boş→'dont_want'
+    // (aynı iki-değerli veri modeli, sadece daha kompakt kontrol).
+    (function renderInterestsMultiSelect(){
+      var targetEl = document.getElementById('interests-list');
+      var html = '<div class="interests-multiselect">';
+      ILGI_ALANI_LIST.forEach(function(key){
+        var pref = data.preferences.find(function(p){ return p.topic_type === 'ilgi_alani' && p.topic_key === key; });
+        var checked = !pref || pref.interest_level === 'want';
+        html += '<label class="interest-check"><input type="checkbox" name="ilgi:' + key + '"' +
+          (checked ? ' checked' : '') + '> ' + key + '</label>';
+      });
+      html += '</div>';
+      targetEl.innerHTML = html;
+    })();
 
     // Platform butonlarını oluştur (Dalga G)
     renderReferralPlatforms();
@@ -713,20 +841,67 @@
     content.style.cssText = 'background:var(--paper);padding:20px;border-radius:4px;max-width:500px;max-height:80vh;overflow:auto';
     content.innerHTML = '<h3>Paylaş: ' + platform + '</h3>';
 
+    var SHARE_INTENT_URLS = {
+      x: 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(shareText) + '&url=' + encodeURIComponent(shareUrl),
+      facebook: 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareUrl),
+      linkedin: 'https://www.linkedin.com/sharing/share-offsite/?url=' + encodeURIComponent(shareUrl),
+      bluesky: 'https://bsky.app/intent/compose?text=' + encodeURIComponent(shareText + ' ' + shareUrl)
+    };
+
     if (platform === 'embed') {
       content.innerHTML += '<p><strong>İframe Gömme Kodu:</strong></p><textarea style="width:100%;height:100px">' + embedCode + '</textarea>';
     } else if (platform === 'api') {
-      content.innerHTML += '<p>Partner API entegrasyonu için bizimle iletişime geçin.</p><p><a href="mailto:kibusiness@example.com">kibusiness@example.com</a></p>';
+      content.innerHTML += '<p>Partner API entegrasyonu için bizimle iletişime geçin.</p><p><a href="mailto:kibusiness.global@gmail.com">kibusiness.global@gmail.com</a></p>';
     } else if (platform === 'rss') {
-      content.innerHTML += '<p><strong>Paylaşım Linki:</strong></p><input type="text" value="' + shareUrl + '" readonly style="width:100%"><button onclick="this.previousElementSibling.select();document.execCommand(\'copy\')">Kopyala</button>';
-    } else {
+      content.innerHTML += '<p><strong>Paylaşım Linki:</strong></p><input type="text" value="' + shareUrl + '" readonly style="width:100%"><button class="copy-link-btn">Kopyala</button>';
+    } else if (SHARE_INTENT_URLS[platform]) {
+      // Gerçek platform paylaşım penceresini açan buton — önceden sadece
+      // "metni/linki kopyala, kendin git yapıştır" vardı, tıklanabilir bir
+      // paylaşım akışı yoktu (owner talebi: hatasız/sürtünmesiz kullanım).
+      content.innerHTML += '<button style="display:block;width:100%;margin-bottom:10px" class="open-share-btn" data-share-url="' + SHARE_INTENT_URLS[platform] + '">' + platform.charAt(0).toUpperCase() + platform.slice(1) + '\'ta Paylaş →</button>';
       content.innerHTML += '<p><strong>Paylaşım Metni:</strong></p><textarea style="width:100%;height:60px">' + shareText + '</textarea>';
-      content.innerHTML += '<p style="margin-top:10px"><strong>Paylaşım Linki:</strong></p><input type="text" value="' + shareUrl + '" readonly style="width:100%;margin-bottom:10px"><button style="display:block;width:100%" onclick="this.previousElementSibling.select();document.execCommand(\'copy\')">Linki Kopyala</button>';
+      content.innerHTML += '<p style="margin-top:10px"><strong>Paylaşım Linki:</strong></p><input type="text" value="' + shareUrl + '" readonly style="width:100%;margin-bottom:10px"><button style="display:block;width:100%" class="copy-link-btn">Linki Kopyala</button>';
+    } else {
+      // Instagram — web share intent'i yok (platform kısıtı), kopyala/yapıştır
+      // tek gerçekçi yol.
+      content.innerHTML += '<p><strong>Paylaşım Metni:</strong></p><textarea style="width:100%;height:60px">' + shareText + '</textarea>';
+      content.innerHTML += '<p style="margin-top:10px"><strong>Paylaşım Linki:</strong></p><input type="text" value="' + shareUrl + '" readonly style="width:100%;margin-bottom:10px"><button style="display:block;width:100%" class="copy-link-btn">Linki Kopyala</button>';
     }
 
     content.innerHTML += '<button style="display:block;width:100%;margin-top:10px" onclick="this.closest(\'div\').parentElement.style.display=\'none\'">Kapat</button>';
     modal.appendChild(content);
     document.body.appendChild(modal);
+
+    // Kopyala butonları — document.execCommand('copy') deprecated ve modern
+    // tarayıcılarda güvenilmez; önce Clipboard API denenir, olmazsa (ör.
+    // izin reddi/eski tarayıcı) execCommand'a düşülür.
+    content.querySelectorAll('.copy-link-btn').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var input = btn.previousElementSibling;
+        var restoreLabel = btn.textContent;
+        function done(){
+          btn.textContent = 'Kopyalandı ✓';
+          setTimeout(function(){ btn.textContent = restoreLabel; }, 1500);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(input.value).then(done).catch(function(){
+            input.select();
+            try { document.execCommand('copy'); done(); } catch(e){}
+          });
+        } else {
+          input.select();
+          try { document.execCommand('copy'); done(); } catch(e){}
+        }
+      });
+    });
+
+    // Gerçek platform paylaşım penceresini aç (owner talebi — önceden sadece
+    // metin/link kopyalanıp kullanıcının manuel gidip yapıştırması gerekiyordu).
+    content.querySelectorAll('.open-share-btn').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        window.open(btn.dataset.shareUrl, '_blank', 'noopener,noreferrer,width=600,height=500');
+      });
+    });
 
     modal.addEventListener('click', function(e){
       if (e.target === modal) modal.style.display = 'none';
@@ -803,9 +978,9 @@
       }
     });
     ILGI_ALANI_LIST.forEach(function(ilgi){
-      var radio = document.querySelector('input[name="ilgi:' + ilgi + '"]:checked');
-      if (radio) {
-        preferences.push({ topic_type: 'ilgi_alani', topic_key: ilgi, interest_level: radio.value });
+      var checkbox = document.querySelector('input[name="ilgi:' + ilgi + '"]');
+      if (checkbox) {
+        preferences.push({ topic_type: 'ilgi_alani', topic_key: ilgi, interest_level: checkbox.checked ? 'want' : 'dont_want' });
       }
     });
 

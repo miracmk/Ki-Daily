@@ -17,14 +17,16 @@
 <meta property="og:title" content="{{ article.headline }}">
 <meta property="og:description" content="{{ article_desc }}">
 <meta property="og:url" content="{{ article_url }}">
-{% if article.image_url %}<meta property="og:image" content="{{ article.image_url }}">{% endif %}
+{% if article.og_image_url %}<meta property="og:image" content="{{ article.og_image_url }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">{% endif %}
 <meta property="article:published_time" content="{{ date_published }}">
 <meta property="article:modified_time" content="{{ date_modified }}">
 {% if article.bolge %}<meta property="article:section" content="{{ article.bolge }}">{% endif %}
-<meta name="twitter:card" content="{{ 'summary_large_image' if article.image_url else 'summary' }}">
+<meta name="twitter:card" content="{{ 'summary_large_image' if article.og_image_url else 'summary' }}">
 <meta name="twitter:title" content="{{ article.headline }}">
 <meta name="twitter:description" content="{{ article_desc }}">
-{% if article.image_url %}<meta name="twitter:image" content="{{ article.image_url }}">{% endif %}
+{% if article.og_image_url %}<meta name="twitter:image" content="{{ article.og_image_url }}">{% endif %}
 {% endblock %}
 {% block json_ld %}
 <script type="application/ld+json">
@@ -33,13 +35,14 @@
   "@type": "NewsArticle",
   "headline": {{ article.headline | tojson }},
   "description": {{ article_desc | tojson }},
-  {% if article.image_url %}"image": [{{ article.image_url | tojson }}],{% endif %}
+  {% if article.og_image_url %}"image": [{{ article.og_image_url | tojson }}],{% endif %}
   "datePublished": {{ date_published | tojson }},
   "dateModified": {{ date_modified | tojson }},
   "inLanguage": "tr-TR",
+  "isAccessibleForFree": true,
   "articleSection": {{ (article.bolge or "Genel") | tojson }},
-  "author": {"@type": "Organization", "name": "Ki Business Daily", "url": "https://daily.kibusiness.co/"},
-  "publisher": {"@type": "Organization", "name": "Ki Business Daily", "url": "https://daily.kibusiness.co/"},
+  "author": {"@type": "Organization", "@id": "https://daily.kibusiness.co/#organization", "name": "Ki Business Daily", "url": "https://daily.kibusiness.co/"},
+  "publisher": {"@type": "Organization", "@id": "https://daily.kibusiness.co/#organization", "name": "Ki Business Daily", "url": "https://daily.kibusiness.co/"},
   "mainEntityOfPage": {"@type": "WebPage", "@id": {{ article_url | tojson }}}
   {% if article.source_url %},"isBasedOn": {{ article.source_url | tojson }}{% endif %}
 }
@@ -67,6 +70,11 @@
             data-slug="{{ article.slug }}" data-issue="{{ edition.issue }}"
             data-headline="{{ article.headline | e }}" data-bolge="{{ article.bolge or '' }}">☆ Kaydet</button>
     <button type="button" id="tts-btn" class="save-btn" style="display:none">🔊 Dinle</button>
+    <button type="button" class="save-btn ki-share-trigger"
+            data-share-url="{{ article_url }}"
+            data-share-title="{{ article.headline | e }}"
+            data-share-desc="{{ article_desc | e }}"
+            data-share-image="{{ article.og_image_url or '' }}">↗ Paylaş</button>
   </div>
   {% if override and override.action == 'hide' %}
   <div class="editorial-notice">

@@ -9,3 +9,4 @@ requests==2.31.0
 openpyxl==3.1.5  # Dalga H — K6 istisnası (§24.1)
 google-api-python-client==2.108.0  # Dalga H — K6 istisnası (§24.1)
 google-auth==2.29.0  # Dalga H — K6 istisnası (§24.1)
+pywebpush==2.0.1

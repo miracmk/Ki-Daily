@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Pro Destekçi (100 ₺/ay) — Ki Business Daily{% endblock %}
+{% block canonical %}<link rel="canonical" href="https://daily.kibusiness.co/pro">{% endblock %}
+{% block dateline %}<span>Açık Kaynak Sürdürülebilirlik</span><span>Ücretsiz + Pro (100 ₺/ay)</span>{% endblock %}
+{% block content %}
+<article class="article-page">
+  <h1>Açık Kaynak, Şeffaf ve Topluluk Destekli</h1>
+  <p class="article-meta">Temel haber derleme ve okuma özellikleri herkese ücretsizdir. Pro Destekçi planı yalnızca AI ve altyapı giderlerini finanse eder.</p>
+
+  <div class="pricing-grid">
+    <section class="pricing-card" aria-label="Ücretsiz Plan">
+      <div class="pricing-head">
+        <h2>Ücretsiz</h2>
+        <div class="pricing-price">0 ₺ <span>/ sonsuza dek</span></div>
+      </div>
+      <p class="pricing-desc">Açık kaynak haber derleyicinin tüm temel okuma ve takip özellikleri.</p>
+      <ul class="pricing-list">
+        <li>✅ 12 coğrafi bölge &amp; 25 konu akışı</li>
+        <li>✅ 30 dakikalık Canlı Akış</li>
+        <li>✅ Sabah (08:30) &amp; Akşam (22:30) e-posta bülteni</li>
+        <li>✅ Tekil bölge veya tekil konu filtreleme</li>
+        <li>✅ Arşiv, RSS (<code>/feed.xml</code>), <code>/llms.txt</code> ve mobil/PWA</li>
+      </ul>
+      <a class="pricing-cta secondary" href="/">Okumaya Başla</a>
+    </section>
+
+    <section class="pricing-card pro-highlight" aria-label="Pro Destekçi Planı">
+      <div class="pricing-head">
+        <h2>Pro Destekçi <span class="pro-badge">Önerilen</span></h2>
+        <div class="pricing-price">100 ₺ <span>/ ay</span></div>
+      </div>
+      <p class="pricing-desc">Gelişmiş özelleştirilebilir filtreleme ile AI &amp; sunucu giderlerini finanse edin.</p>
+      <ul class="pricing-list">
+        <li>✅ Ücretsiz plandaki tüm özellikler</li>
+        <li>✅ <strong>Çoklu bölge + çoklu konu</strong> kombinasyon filtresi</li>
+        <li>✅ <strong>Anahtar kelime dahil et / hariç tut</strong> filtresi</li>
+        <li>✅ <strong>Sunucuda kayıtlı filtre profilleri</strong></li>
+        <li>✅ Konu bazlı anlık e-posta uyarıları &amp; okuma analitiği</li>
+        <li>✅ Açık kaynak destekçi rozeti</li>
+      </ul>
+      <a class="pricing-cta primary" href="#pro-request-form">Pro Destekçi Ol (100 ₺/ay)</a>
+    </section>
+  </div>
+
+  <section class="transparency-box" aria-label="Maliyet Şeffaflığı">
+    <h2>100 ₺/ay Nereye Gidiyor?</h2>
+    <p>Ki Business Daily reklamsızdır, okuyucu verisi satmaz ve açık kaynak (MIT) geliştirilir. Aylık 100 ₺'lik cüzi Pro Destekçi katkısı yalnızca şu operasyonel giderleri karşılamak için kullanılır:</p>
+    <ul>
+      <li><strong>Yapay Zekâ Çıkarım Giderleri:</strong> Ücretsiz kotalar dolduğunda kesintisiz Türkçe özetleme ve sınıflandırma için yedek API limitleri.</li>
+      <li><strong>Sunucu &amp; Veritabanı Barındırma:</strong> 30 dakikalık RSS tarayıcıları, SQLite arşivi ve yüksek hızlı statik/API sunucusu.</li>
+      <li><strong>E-posta Dağıtım Altyapısı:</strong> Sabah/Akşam bültenleri ve konu uyarıları için SMTP, DKIM/SPF ve teslimat izleme.</li>
+    </ul>
+  </section>
+
+  <section class="pro-form-card" id="pro-request-form">
+    <h2>Pro Destekçi Aktivasyon Talebi</h2>
+    <p>E-posta adresinizi bırakın; aktivasyon ve ödeme bağlantısı için size hemen dönüş yapalım.</p>
+    <form id="ki-pro-page-form" class="pro-request-form">
+      <label for="pro-req-email">E-posta Adresiniz *</label>
+      <input type="email" id="pro-req-email" name="email" placeholder="adiniz@alanadi.com" required autocomplete="email">
+      <label for="pro-req-note">Not (isteğe bağlı — örn. hangi filtreleri kullanacaksınız?)</label>
+      <textarea id="pro-req-note" name="note" rows="2" maxlength="500" placeholder="İsteğe bağlı notunuz..."></textarea>
+      <button type="submit">Talep Gönder (100 ₺/ay)</button>
+      <div class="msg" id="ki-pro-page-msg" role="status" aria-live="polite"></div>
+    </form>
+  </section>
+</article>
+{% endblock %}

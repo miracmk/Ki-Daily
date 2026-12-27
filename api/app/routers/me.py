@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from ..config import get_settings
 from ..db import db_session
-from ..roles import ROLES, normalize_role, role_label
+from ..roles import ROLES, normalize_role, role_label, is_pro
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -54,6 +54,18 @@ class PreferenceItem(BaseModel):
     topic_type: str = "bolge"
     topic_key: str
     interest_level: str  # want, dont_want
+
+
+class SavedFilterPreset(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    regions: List[str] = Field(default_factory=list, max_length=20)
+    topics: List[str] = Field(default_factory=list, max_length=30)
+    keywords: List[str] = Field(default_factory=list, max_length=20)
+    exclude_keywords: List[str] = Field(default_factory=list, max_length=20)
+
+
+class SavedFiltersUpdateRequest(BaseModel):
+    filters: List[SavedFilterPreset] = Field(default_factory=list, max_length=10)
 
 
 class MePreferencesRequest(BaseModel):
@@ -119,7 +131,8 @@ async def get_me(view_as: str = "", kid_sess: Optional[str] = Cookie(None)):
                           first_name, last_name, phone, address,
                           address_district, address_city, address_country,
                           birth_date, gender,
-                          role, role_promo_seen_at, topic_alerts_enabled
+                          role, role_promo_seen_at, topic_alerts_enabled,
+                          pro_since, pro_expires_at, saved_filters_json
                      FROM subscribers WHERE id = ?""",
                 (subscriber_id,)
             ).fetchone()
@@ -132,6 +145,15 @@ async def get_me(view_as: str = "", kid_sess: Optional[str] = Cookie(None)):
                 "SELECT topic_type, topic_key, interest_level, source FROM subscriber_preferences WHERE subscriber_id = ? ORDER BY topic_key",
                 (subscriber_id,)
             ).fetchall()
+
+            resolved = _resolve_view_as(subscriber['role'], view_as)
+            user_is_pro = is_pro(resolved['role'])
+            try:
+                saved_filters = json.loads(subscriber['saved_filters_json'] or '[]')
+                if not isinstance(saved_filters, list):
+                    saved_filters = []
+            except Exception:
+                saved_filters = []
 
             return {
                 "id": subscriber['id'],
@@ -151,7 +173,18 @@ async def get_me(view_as: str = "", kid_sess: Optional[str] = Cookie(None)):
                 "personalize": bool(subscriber['personalize'] if subscriber['personalize'] else False),
                 "digest_mode": subscriber['digest_mode'] or 'full',  # F3: default to 'full'
                 "topic_alerts_enabled": bool(subscriber['topic_alerts_enabled']),
-                **_resolve_view_as(subscriber['role'], view_as),
+                **resolved,
+                "is_pro": user_is_pro,
+                "pro_since": subscriber['pro_since'],
+                "pro_expires_at": subscriber['pro_expires_at'],
+                "plan": {
+                    "code": "pro_monthly_100tl" if user_is_pro else "free",
+                    "label": "Pro Destekçi" if user_is_pro else "Ücretsiz",
+                    "price_try": 100,
+                    "currency": "TRY",
+                    "period": "monthly",
+                },
+                "saved_filters": saved_filters,
                 "role_promo_seen_at": subscriber['role_promo_seen_at'],
                 "created_at": subscriber['created_at'],
                 "preferences": [
@@ -272,6 +305,11 @@ async def update_preferences(
                 "SELECT role FROM subscribers WHERE id = ?", (subscriber_id,)
             ).fetchone()
             current_role = normalize_role(current['role']) if current else 'newsletter'
+            if req.topic_alerts_enabled is True and not is_pro(current_role):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Konu bazlı anlık e-posta uyarıları Pro Destekçi (100 ₺/ay) planına özeldir. Bu cüzi katkı AI ve altyapı giderlerini finanse eder."
+                )
             new_role = current_role
             if req.personalize and current_role == 'newsletter':
                 new_role = 'kbd'
@@ -351,6 +389,59 @@ async def update_preferences(
     except Exception as e:
         logger.exception(f"Error updating preferences: {e}")
         raise HTTPException(status_code=500, detail="Tercih güncelleme hatası")
+
+
+@router.get("/me/filters")
+async def get_saved_filters(kid_sess: Optional[str] = Cookie(None)):
+    """Kayıtlı çoklu filtre profillerini döner (Pro Destekçi 100 TL/ay özelliği)."""
+    subscriber_id = get_session_subscriber_id(kid_sess)
+    if not subscriber_id:
+        raise HTTPException(status_code=401, detail="Oturum gerekli")
+    with db_session() as conn:
+        row = conn.execute(
+            "SELECT role, saved_filters_json FROM subscribers WHERE id = ?",
+            (subscriber_id,)
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Abone bulunamadı")
+    try:
+        items = json.loads(row['saved_filters_json'] or '[]')
+        if not isinstance(items, list):
+            items = []
+    except Exception:
+        items = []
+    return {"is_pro": is_pro(row['role']), "filters": items}
+
+
+@router.put("/me/filters")
+async def update_saved_filters(req: SavedFiltersUpdateRequest, kid_sess: Optional[str] = Cookie(None)):
+    """Çoklu filtre profillerini kaydeder — Pro Destekçi (100 TL/ay) gerektirir."""
+    subscriber_id = get_session_subscriber_id(kid_sess)
+    if not subscriber_id:
+        raise HTTPException(status_code=401, detail="Oturum gerekli")
+    with db_session() as conn:
+        row = conn.execute("SELECT role FROM subscribers WHERE id = ?", (subscriber_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Abone bulunamadı")
+        if not is_pro(row['role']):
+            raise HTTPException(
+                status_code=403,
+                detail="Kayıtlı çoklu filtre profilleri Pro Destekçi (100 ₺/ay) planına özeldir. Bu cüzi katkı AI ve altyapı giderlerini finanse eder."
+            )
+        cleaned = []
+        for f in req.filters[:10]:
+            cleaned.append({
+                "name": f.name.strip()[:60],
+                "regions": [r.strip() for r in f.regions if r.strip()][:20],
+                "topics": [t.strip() for t in f.topics if t.strip()][:30],
+                "keywords": [k.strip() for k in f.keywords if k.strip()][:20],
+                "exclude_keywords": [k.strip() for k in f.exclude_keywords if k.strip()][:20],
+            })
+        conn.execute(
+            "UPDATE subscribers SET saved_filters_json = ?, updated_at = datetime('now') WHERE id = ?",
+            (json.dumps(cleaned, ensure_ascii=False), subscriber_id)
+        )
+    return {"ok": True, "filters": cleaned}
 
 
 @router.post("/me/role-promo-seen")

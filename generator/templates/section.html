@@ -5,7 +5,7 @@
 <span>{{ section.articles|length }} haber</span>
 {% endblock %}
 {% block content %}
-<h2 class="section-label">{{ section.label }} — Tüm Haberler</h2>
+<h2 class="section-label">{% if section.flag %}<img class="bolge-flag" src="/static/flags/{{ section.flag }}" alt="" width="24" height="17">{% endif %}{{ section.label }} — Tüm Haberler</h2>
 <div class="columns">
   {% for article in section.articles %}
     {% if loop.first %}

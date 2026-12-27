@@ -7,6 +7,7 @@
 (function(){
   try{
     var t = localStorage.getItem('ki-theme');
+    if (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
     var f = localStorage.getItem('ki-fontsize');
     if (t) document.documentElement.setAttribute('data-theme', t);
     if (f) document.documentElement.setAttribute('data-fontsize', f);
@@ -15,7 +16,7 @@
 </script>
 <title>{% block title %}Ki Business Daily{% endblock %}</title>
 {% block meta_description %}
-<meta name="description" content="Ki Business Daily — Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi üzerine günlük yapay zekâ bülteni.">
+<meta name="description" content="Ki Business Daily — MIT lisanslı açık kaynaklı, özelleştirilebilir haber derleme ve filtreleme motoru. Saygın kaynaklardan derlenir, her haberde orijinal kaynağa yönlendirir.">
 {% endblock %}
 {% block canonical %}
 <link rel="canonical" href="https://daily.kibusiness.co/">
@@ -24,39 +25,79 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#7a1f1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Ki Daily">
 <meta name="robots" content="index, follow, max-image-preview:large">
 {% block og_tags %}
 <meta property="og:site_name" content="Ki Business Daily">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="tr_TR">
 <meta property="og:title" content="Ki Business Daily">
-<meta property="og:description" content="Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi üzerine günlük yapay zekâ bülteni.">
+<meta property="og:description" content="MIT lisanslı açık kaynaklı, özelleştirilebilir haber derleme motoru. Saygın kaynaklardan derlenir, her haberde orijinal kaynağa yönlendirir.">
 <meta property="og:url" content="https://daily.kibusiness.co/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Ki Business Daily">
-<meta name="twitter:description" content="Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi üzerine günlük yapay zekâ bülteni.">
+<meta name="twitter:description" content="MIT lisanslı açık kaynaklı, özelleştirilebilir haber derleme motoru. Saygın kaynaklardan derlenir, her haberde orijinal kaynağa yönlendirir.">
 {% endblock %}
 {% block json_ld %}
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"NewsMediaOrganization","name":"Ki Business Daily","url":"https://daily.kibusiness.co/","logo":"https://daily.kibusiness.co/favicon.png","sameAs":[]}
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "NewsMediaOrganization",
+      "@id": "https://daily.kibusiness.co/#organization",
+      "name": "Ki Business Daily",
+      "url": "https://daily.kibusiness.co/",
+      "logo": {"@type": "ImageObject", "url": "https://daily.kibusiness.co/favicon.png"},
+      "inLanguage": "tr-TR",
+      "knowsAbout": ["Türkiye Ekonomisi", "E-Ticaret Hukuku", "Girişim Ekosistemi", "Küresel Piyasalar", "Yapay Zekâ", "Jeopolitik"],
+      "sameAs": ["https://github.com/miracmk/Ki-Daily"]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://daily.kibusiness.co/#website",
+      "url": "https://daily.kibusiness.co/",
+      "name": "Ki Business Daily",
+      "inLanguage": "tr-TR",
+      "publisher": {"@id": "https://daily.kibusiness.co/#organization"}
+    }
+  ]
+}
 </script>
 {% endblock %}
+{% if GSC_VERIFICATION_TOKEN %}
+<meta name="google-site-verification" content="{{ GSC_VERIFICATION_TOKEN }}">
+{% endif %}
+{% if GTM_CONTAINER_ID %}
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','{{ GTM_CONTAINER_ID }}');</script>
+{% elif GA4_MEASUREMENT_ID %}
+<script async src="https://www.googletagmanager.com/gtag/js?id={{ GA4_MEASUREMENT_ID }}"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','{{ GA4_MEASUREMENT_ID }}');</script>
+{% endif %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;0,8..60,900;1,8..60,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/ki-daily.css">
+<link rel="stylesheet" href="/static/ki-daily.css?v={{ ASSET_V_CSS }}">
 {% block extra_style %}{% endblock %}
 </head>
 <body>
+<a href="#main-content" class="skip-link">İçeriğe atla</a>
 <div id="read-progress" role="progressbar" aria-hidden="true"></div>
 <header class="masthead">
   <div class="wrap">
     <div class="top-rule">
       <span class="top-rule-left">
-        <span>Yapay Zekâ Bülteni</span>
-        <span>daily.kibusiness.co</span>
+        <span>Açık Kaynak Haber Derleyici</span>
+        <a href="/hakkinda">Hakkında</a>
+        <a href="/pro" class="top-pro-link">Pro · 100 ₺/ay</a>
+        <a href="https://github.com/miracmk/Ki-Daily" target="_blank" rel="noopener">GitHub</a>
       </span>
       <div class="reader-controls" id="reader-controls" aria-label="Okuma ayarları">
+        <button type="button" id="ki-push-open-btn" title="Son Dakika Bildirimleri">🔔</button>
         <button type="button" data-action="theme" title="Koyu/açık tema">🌓</button>
         <button type="button" data-action="fontsize-dec" title="Yazıyı küçült">A−</button>
         <button type="button" data-action="fontsize-inc" title="Yazıyı büyüt">A+</button>
@@ -67,14 +108,17 @@
       <h1 lang="en"><a href="/">KI BUSINESS DAILY</a></h1>
       <span class="flourish">❧ ❧ ❧</span>
     </div>
-    <div class="tagline">Türkiye gündemi · E-ticaret hukuku · Girişim ekosistemi — her gün, yapay zekâ ile derlenir.</div>
+    <div class="tagline">Açık kaynaklı, özelleştirilebilir haber derleme motoru · Saygın kaynaklardan derlenir, her haberde orijinal kaynağa yönlendirir.</div>
     <div class="dateline">
       {% block dateline %}<span>&nbsp;</span><span>&nbsp;</span>{% endblock %}
     </div>
-    <div class="fx-bar" id="fx-bar" hidden></div>
+    <div class="info-bar">
+      <div class="fx-bar" id="fx-bar" hidden></div>
+      <div class="weather-widget" id="weather-widget" hidden></div>
+    </div>
   </div>
 </header>
-<main class="wrap">
+<main id="main-content" class="wrap">
 {% block content %}{% endblock %}
 </main>
 <div class="ki-player" id="ki-player" data-state="off">
@@ -90,10 +134,58 @@
   <audio id="ki-player-audio-play" preload="none"></audio>
   <audio id="ki-player-audio-radio" preload="none" src="https://ice1.somafm.com/groovesalad-128-mp3"></audio>
 </div>
-<dialog id="ki-daily-modal">
+<dialog id="ki-daily-modal" aria-label="Haber detayı">
   <div class="modal-card">
     <div class="modal-bar"><button type="button" id="ki-daily-modal-close">Kapat ✕</button></div>
-    <iframe id="ki-daily-modal-frame" src="about:blank"></iframe>
+    <iframe id="ki-daily-modal-frame" title="Haber içeriği" src="about:blank"></iframe>
+  </div>
+</dialog>
+<dialog id="ki-share-modal" aria-label="Haberi paylaş">
+  <div class="share-card">
+    <div class="share-preview">
+      <img id="ki-share-image" alt="" hidden>
+      <div class="share-preview-text">
+        <p id="ki-share-title"></p>
+        <p id="ki-share-desc"></p>
+      </div>
+    </div>
+    <div class="share-buttons" id="ki-share-buttons"></div>
+    <button type="button" id="ki-share-close">Kapat ✕</button>
+  </div>
+</dialog>
+<dialog id="ki-push-modal" aria-label="Son dakika bildirim ayarları">
+  <div class="share-card" style="max-width:460px;text-align:left">
+    <h3 style="margin:0 0 6px;font-size:17px">🔔 Son Dakika Bildirimleri</h3>
+    <p style="margin:0 0 12px;font-size:13px;color:var(--muted)">Hangi bölge ve konulardan anlık bildirim almak istediğini seç (hiçbirini seçmezsen tümünden alırsın).</p>
+    <div style="font-size:12px;font-weight:700;margin-bottom:4px">Bölgeler</div>
+    <div id="ki-push-bolgeler" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
+    <div style="font-size:12px;font-weight:700;margin-bottom:4px">Konular</div>
+    <div id="ki-push-konular" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px"></div>
+    <div id="ki-push-status" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+      <button type="button" id="ki-push-disable" style="display:none;padding:7px 12px;border:1px solid var(--rule);background:transparent;color:var(--ink);cursor:pointer">Kapat / İptal Et</button>
+      <button type="button" id="ki-push-save" style="padding:7px 14px;border:none;background:var(--accent);color:#fff;font-weight:700;cursor:pointer">Bildirimleri Aç / Kaydet</button>
+      <button type="button" id="ki-push-close" style="padding:7px 12px;border:1px solid var(--rule);background:transparent;color:var(--ink);cursor:pointer">Kapat ✕</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="ki-pro-modal" aria-label="Pro Destekçi (100 ₺/ay)">
+  <div class="share-card pro-modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+      <h3 style="margin:0;font-size:17px">⚡ Pro Destekçi <span class="pro-badge">100 ₺ / ay</span></h3>
+      <button type="button" id="ki-pro-modal-close" aria-label="Kapat" style="background:none;border:1px solid var(--rule);color:var(--ink);cursor:pointer;padding:4px 9px">✕</button>
+    </div>
+    <p id="ki-pro-modal-reason" style="margin:0 0 10px;font-size:13px;color:var(--ink)">Çoklu bölge/konu kombinasyonu, anahtar kelime kuralları ve kayıtlı filtre profilleri Pro Destekçi planına özeldir.</p>
+    <p style="margin:0 0 12px;font-size:12.5px;color:var(--muted)">Ki Business Daily açık kaynak (MIT) bir haber derleyicidir; temel kullanım ücretsizdir. Aylık <strong>100 ₺</strong> katkı yalnızca AI model kotaları, sunucu ve e-posta dağıtım giderlerini finanse eder.</p>
+    <form id="ki-pro-modal-form" class="pro-request-form">
+      <input type="email" name="email" placeholder="eposta@adresin.com" required autocomplete="email">
+      <input type="text" name="note" maxlength="300" placeholder="Not (isteğe bağlı)">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button type="submit">Talep Gönder (100 ₺/ay)</button>
+        <a href="/pro" style="font-size:12.5px;font-weight:600">Plan Detayları →</a>
+      </div>
+      <div class="msg" id="ki-pro-modal-msg" role="status" aria-live="polite"></div>
+    </form>
   </div>
 </dialog>
 <footer>
@@ -115,14 +207,16 @@
       <div class="msg" id="ki-daily-subscribe-msg"></div>
     </div>
     <p class="fine-print">
-      <a href="/">Ön Sayfa</a> · <a href="/arsiv.html">Arşiv</a> · <a href="/feed.xml">RSS</a> ·
-      © {{ edition.date[:4] if edition is defined else "2026" }} Ki Business Daily —
-      içerik Ki-Aetheris tarafından derlenir, insan editör onayından geçmez.
+      <a href="/">Ön Sayfa</a> · <a href="/arsiv.html">Arşiv</a> · <a href="/hakkinda">Hakkında</a> ·
+      <a href="/pro">Pro (100 ₺/ay)</a> · <a href="/privacy">Gizlilik</a> · <a href="/terms">Koşullar</a> ·
+      <a href="/feed.xml">RSS</a> · <a href="https://github.com/miracmk/Ki-Daily" target="_blank" rel="noopener">GitHub (MIT)</a>
     </p>
-    <p class="fine-print" style="margin-top:10px">
-      Ki Business Daily Aboneliği (kişiselleştirilmiş deneyim) için sol alttaki
-      <strong>Giriş Yap</strong> butonunu kullanabilirsin. Newsletter aboneliği ve
-      Ki Business Daily Aboneliği şu an tamamen ücretsizdir.
+    <p class="fine-print" style="margin-top:8px">
+      © {{ edition.date[:4] if edition is defined else "2026" }} Ki Business Daily —
+      açık kaynaklı (MIT), özelleştirilebilir haber derleme motorudur; orijinal habercilik yapmaz, haberlerin telifi ilgili kaynaklara aittir.
+    </p>
+    <p class="fine-print" style="margin-top:6px">
+      Temel okuma ve bülten özellikleri tamamen ücretsizdir. Gelişmiş çoklu filtreleme ve uyarılar AI ile altyapı giderlerini finanse eden aylık 100 ₺ <a href="/pro">Pro Destekçi</a> planıyla sunulur.
     </p>
   </div>
 </footer>
@@ -134,7 +228,7 @@
   </div>
 </div>
 <button type="button" id="kid-top-fab" title="Başa dön" aria-label="Başa dön">↑</button>
-<script src="/static/ki-daily.js"></script>
+<script src="/static/ki-daily.js?v={{ ASSET_V_JS }}"></script>
 {% block extra_script %}{% endblock %}
 </body>
 </html>

@@ -22,17 +22,14 @@ WEIGHT_EMAIL_CLICK = 3
 WEIGHT_WEB_VIEW = 2
 WEIGHT_EMAIL_OPEN = 0
 
-# Bölgeler (PLAN_ABONE_SISTEMI.md §1-K3)
+# 2026-09-06 — DÜZELTME: bu liste hayaliydi (Türkiye/Rusya/Avrupa/Orta Doğu/
+# Asya/Amerika/Afrika/Okyanusya/Genel), reading_events.topic_key'deki gerçek
+# değerlerle HİÇ eşleşmiyordu — aylık öneri motoru bu yüzden her ay 0 "want"
+# önerisi ve 9 uydurma bölge için "30 gün sıfır olay" "dont_want" önerisi
+# üretiyordu. generator/taxonomy.py:BOLGE_ORDER ile AYNI (elle senkron,
+# container generator/'ı göremiyor).
 BOLGE_LIST = [
-    "Türkiye",
-    "Rusya",
-    "Avrupa",
-    "Orta Doğu",
-    "Asya",
-    "Amerika",
-    "Afrika",
-    "Okyanusya",
-    "Genel"
+    "TR", "USA", "UK", "EU", "DE", "FR", "MNE", "RS", "RU", "ASIA", "UAE_MENA", "LATAM",
 ]
 
 

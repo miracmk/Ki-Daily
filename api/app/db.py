@@ -116,6 +116,24 @@ def init_db():
         _ensure_column(conn, 'subscribers', 'gender', 'gender TEXT')
         conn.execute("CREATE INDEX IF NOT EXISTS idx_subscribers_role ON subscribers(role)")
 
+        # Pro Destekçi (100 TL/ay) ve kayıtlı çoklu filtre profilleri
+        _ensure_column(conn, 'subscribers', 'pro_since', 'pro_since TEXT')
+        _ensure_column(conn, 'subscribers', 'pro_expires_at', 'pro_expires_at TEXT')
+        _ensure_column(conn, 'subscribers', 'saved_filters_json', "saved_filters_json TEXT DEFAULT '[]'")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS pro_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT NOT NULL,
+                subscriber_id INTEGER REFERENCES subscribers(id) ON DELETE SET NULL,
+                plan_code TEXT NOT NULL DEFAULT 'pro_monthly_100tl',
+                amount_try INTEGER NOT NULL DEFAULT 100,
+                note TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_pro_requests_email ON pro_requests(email)")
+
         # Canlı döviz barı (Dalga 2) — frankfurter.dev'den çekilen son başarılı
         # kurların yedeği. Upstream düşerse bar boş kalmasın diye bu tablodaki
         # son değer servis edilir (bkz. routers/public.py:get_fx).

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Hakkında — Açık Kaynaklı Haber Derleyici · Ki Business Daily{% endblock %}
+{% block canonical %}<link rel="canonical" href="https://daily.kibusiness.co/hakkinda">{% endblock %}
+{% block dateline %}<span>Açık Kaynak (MIT Lisans)</span><span>Özelleştirilebilir Haber Derleyici</span>{% endblock %}
+{% block content %}
+<article class="article-page">
+  <h1>Hakkında: Açık Kaynaklı, Özelleştirilebilir Haber Derleyici</h1>
+  <p class="article-meta">Lisans: MIT · Kaynak Kodu: <a href="https://github.com/miracmk/Ki-Daily" target="_blank" rel="noopener">github.com/miracmk/Ki-Daily</a></p>
+  <div class="article-body">
+    <h2>1. Ki Business Daily Nedir?</h2>
+    <p><strong>Ki Business Daily</strong>, bağımsız bir haber odası değildir ve orijinal gazetecilik iddiası taşımaz. Yalnızca 12 coğrafi bölge ve 25 ilgi alanındaki 56+ saygın RSS kaynağından gelen haberleri toplayan, açık ağırlıklı (open-weight) yapay zekâ modelleriyle Türkçe özetleyen ve okuyucunun tercihine göre filtreleyen <strong>açık kaynaklı bir haber derleme motorudur</strong>.</p>
+    <p>Derlenen her haberde orijinal yayıncının adı ve doğrudan kaynak bağlantısı açıkça yer alır; tüm editoryal haklar ve telif orijinal kaynaklara aittir.</p>
+
+    <h2>2. Nasıl Çalışır? (Şeffaf Mimari)</h2>
+    <ul>
+      <li><strong>RSS Tarama:</strong> <code>ETag</code> ve <code>If-Modified-Since</code> desteğiyle yalnızca yeni gelişmeler çekilir.</li>
+      <li><strong>%100 Ücretsiz / Açık Kaynak AI Yönlendirici:</strong> Haber sınıflandırma ve özetleme işlemleri öncelikli olarak Groq, Cloudflare Workers AI ve OpenRouter <code>:free</code> açık ağırlıklı modelleri üzerinden yapılır.</li>
+      <li><strong>Canlı Akış &amp; Bülten Ayrımı:</strong> 30 dakikada bir güncellenen canlı akışın yanında günde iki kez (Sabah 08:30 &amp; Akşam 22:30) derlenmiş e-posta bülteni üretilir.</li>
+    </ul>
+
+    <h2>3. Ücretsiz Kullanım &amp; Pro Destekçi (100 ₺/ay)</h2>
+    <p>Temel haber akışı, canlı yayın, sabah/akşam bültenleri, tekil bölge/konu filtreleme, arşiv, RSS ve mobil okuma <strong>tamamen ücretsizdir</strong>.</p>
+    <p>Çoklu bölge + konu kombinasyonu, anahtar kelime dahil/hariç tutma, kayıtlı filtre profilleri ve konu bazlı anlık e-posta uyarıları gibi gelişmiş özelleştirme özellikleri ise yalnızca <strong>yapay zekâ çıkarım kotalarını, sunucu barındırmayı ve e-posta dağıtım giderlerini finanse etmek</strong> amacıyla sunulan <a href="/pro">Pro Destekçi (aylık 100 ₺)</a> planında yer alır.</p>
+
+    <h2>4. Hibe, Kredi &amp; Ücretsiz AI Kaynakları Rehberi</h2>
+    <p>Projede kullanılan ücretsiz açık kaynak AI çıkarım kanalları, halka açık vakıf hibeleri (NLnet, Mozilla, Sovereign Tech Agency) ve startup/OSS kredi programları rehberini <a href="https://files.kibusiness.co/" target="_blank" rel="noopener">Ki Files</a> üzerinden indirebilirsiniz:</p>
+    <ul>
+      <li><a href="https://files.kibusiness.co/dl/ki-daily/Ki-Business-Daily-Open-Source-AI-Hibe-ve-Kredi-Rehberi.pdf" download>PDF İndir (.pdf)</a></li>
+      <li><a href="https://files.kibusiness.co/dl/ki-daily/Ki-Business-Daily-Open-Source-AI-Hibe-ve-Kredi-Rehberi.md" download>Markdown İndir (.md)</a></li>
+      <li><a href="https://files.kibusiness.co/dl/ki-daily/Ki-Business-Daily-Open-Source-AI-Hibe-ve-Kredi-Rehberi.html" download>HTML İndir (.html)</a></li>
+      <li><a href="https://files.kibusiness.co/read/ki-daily/open-source-ai-hibe-kredi-rehberi.html" target="_blank" rel="noopener">Tarayıcıda Oku</a></li>
+    </ul>
+  </div>
+</article>
+{% endblock %}

@@ -20,6 +20,7 @@ services:
       - external_network
     volumes:
       - ./api/data:/app/data
+      - ./mobile/store-assets/user-uploads:/app/store_uploads
       - /opt/credentials/kidaily-api.env:/app/.env:ro
       - /opt/credentials/kidaily-mail.env:/app/.env.mail:ro
       - /opt/credentials/notion.env:/opt/credentials/notion.env:ro
@@ -27,6 +28,8 @@ services:
     env_file:
       - /opt/credentials/kidaily-api.env
       - /opt/credentials/kidaily-mail.env
+      - /opt/credentials/kidaily-weather.env
+      - /opt/credentials/kidaily-vapid.env
     environment:
       - PYTHONUNBUFFERED=1
     expose:

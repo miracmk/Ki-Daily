@@ -1,227 +1,65 @@
-# Ki Daily
+# Ki Business Daily
 
-> **Ki Business Daily** — Türkiye gündemi, e-ticaret hukuku ve girişim ekosistemi üzerine günlük yapay zekâ bülteni.
-> Notion'dan alınan sabah bültenlerini statik HTML sitesine dönüştürür.
+[![License: MIT](https://img.shields.io/badge/License-MIT-7a1f1f.svg)](./LICENSE)
 
-## 📍 Kimlik
+**Ki Business Daily**, **MIT lisanslı açık kaynaklı, özelleştirilebilir bir haber derleme ve filtreleme motorudur**.
 
-| Alan | Değer |
-|------|-------|
-| **Ürün adı** | Ki Daily (Ki Business Daily) |
-| **Sahibi** | Miraç Murat KILINÇ |
-| **GitHub** | ❌ yok — lokal (oluşturulup push edilecek) |
-| **Lokal** | `/opt/ki-ecosystem/apps/Ki_Daily/` |
-| **Disk** | ~1.6 MB |
-| **Durum** | 🟢 ÇALIŞIYOR (sınırlı içerik) |
-| **URL** | `https://daily.kibusiness.co` |
+* **Ne Yapar?** 12 coğrafi bölge ve 25 ilgi alanındaki 56+ saygın RSS kaynağını periyodik olarak tarar, açık ağırlıklı (open-weight) yapay zekâ modelleriyle Türkçe özetler, kategorize eder ve her haberde **doğrudan orijinal kaynağa bağlantı** verir.
+* **Ne Yapmaz?** Orijinal gazetecilik veya bağımsız haber odası yayını yapmaz; haberlerin tüm telif ve editoryal sorumluluğu orijinal kaynak yayıncılara aittir.
 
-## 🌐 Domain Şeması
+---
 
-| Rol | Domain | Durum |
-|-----|--------|-------|
-| Uygulama websitesi (vitrin) | `daily.kibusiness.co` | ✅ HTTP 200 |
-| Uygulama girişi / app | — | Statik site, app yok |
-| Superadmin | — | — |
+## Özellikler & Şeffaf Free / Pro Modeli
 
-## 🏗️ Mimari
+| Özellik | Ücretsiz (0 ₺) | Pro Destekçi (100 ₺ / ay) |
+|---|---|---|
+| 12 Bölge & 25 Konu Haber Akışı | ✅ | ✅ |
+| 30 Dakikalık Canlı Akış (`/api/live.json`) | ✅ | ✅ |
+| Sabah (08:30) & Akşam (22:30) E-posta Bülteni | ✅ | ✅ |
+| Tekil Bölge veya Tekil Konu Filtreleme | ✅ | ✅ |
+| Arşiv, RSS (`feed.xml`), `llms.txt` & Mobil/PWA | ✅ | ✅ |
+| **Çoklu Bölge + Çoklu Konu Kombinasyon Filtresi** | — | ✅ |
+| **Anahtar Kelime Dahil Et / Hariç Tut Filtresi** | — | ✅ |
+| **Sunucuda Kayıtlı Filtre Profilleri (`/app-api/me/filters`)** | — | ✅ |
+| **Konu Bazlı Anlık E-posta Uyarıları & Okuma Analitiği** | — | ✅ |
 
-### Statik Site Generator + Nginx
+> **Neden Aylık 100 ₺ Pro Planı Var?**
+> Pro Destekçi katkısı tamamen projenin **yapay zekâ çıkarım kotalarını, VPS/veritabanı barındırma ve e-posta dağıtım (SMTP/DKIM) maliyetlerini** finanse etmek için kullanılır. Sıfır reklam takibi, sıfır veri satışı.
 
-```
+---
+
+## Mimari
+
+```text
 Ki_Daily/
-├── generator/
-│   ├── build.py             ← Statik site derleyicisi (Python)
-│   ├── parser.py            ← Özet parser'ı (özeti haberlere ayırır)
-│   ├── notion_sync.py       ← Notion senkronizasyonu
-│   ├── templates/
-│   │   ├── base.html        ← Temel şablon
-│   │   ├── front.html       ← Ön sayfa
-│   │   ├── article.html     ← Makale sayfası
-│   │   └── archive.html     ← Arşiv sayfası
-│   ├── state/
-│   │   ├── editions.json    ← Sayı durumu
-│   │   └── last_build_result.json
-│   └── incoming/            ← Notion'dan gelen JSON'lar
-├── dist/                    ← Derlenmiş statik site
-│   ├── index.html           ← Son sayı
-│   ├── sayi/1.html          ← Sayı 1
-│   ├── sayi/2.html          ← Sayı 2
-│   ├── sayi/3.html          ← Sayı 3
-│   ├── sayi/4.html          ← Sayı 4
-│   ├── articles/            ← Makaleler
-│   ├── api/                 ← JSON API
-│   │   ├── index.json
-│   │   ├── latest.json
-│   │   ├── 1.json
-│   │   ├── 2.json
-│   │   ├── 3.json
-│   │   └── 4.json
-│   ├── arsiv.html           ← Arşiv
-│   └── feed.xml             ← RSS 2.0
-├── n8n/                     ← n8n otomasyonları (kaldırılacak)
-├── watcher/                 ← Dosya izleyici
-├── docker-compose.yml       ← Nginx container
-└── nginx.conf               ← Nginx config
+├── pipeline/                  # Bağımsız RSS tarama, AI router ve yayın hattı
+│   ├── sources.py             # 12 bölge + 25 konu doğrulanmış RSS kaynakları
+│   ├── ingest.py              # ETag/If-Modified-Since (304) destekli tarama + sınıflandırma
+│   ├── writer.py              # Kronolojik, tarafsız Türkçe özetleme
+│   ├── live_sync.py           # 30 dk'da bir /api/live.json güncelleyici (e-posta tetiklemez)
+│   ├── llm_router.py          # %100 Ücretsiz/OSS Çoklu AI Router v2 (Groq, CF Workers AI, OpenRouter :free, ...)
+│   ├── quality_gate.py        # Kalite kapısı, kaynak çeşitliliği kotası, göreli zaman
+│   └── rss_healthcheck.py     # Paralel RSS sağlık denetleyicisi
+├── generator/                 # Statik HTML + JSON API + RSS + llms.txt derleyici (Jinja2)
+├── api/                       # FastAPI abone, rol (newsletter/kbd/pro/editor/admin) ve filtre API'si
+├── mobile/                    # Flutter (Android & iOS) mobil uygulaması
+├── LICENSE                    # MIT Lisansı
+└── OPEN_SOURCE_AI_GRANTS.md   # Ücretsiz AI API'leri, açık kaynak hibeleri & kredi rehberi
 ```
 
-### Teknoloji Stack
+## Ücretsiz Open-Source AI Yönlendirici (`llm_router.py` v2)
 
-| Katman | Teknoloji |
-|--------|----------|
-| Generator | Python 3.12 + Jinja2 |
-| Parser | Özel özet parser'ı (regex + string manipulation) |
-| Template | Jinja2 (HTML autoescape) |
-| Server | Nginx (Alpine) |
-| Container | Docker |
-| Feed | RSS 2.0 |
-| API | JSON (salt-okunur) |
+Sistem varsayılan olarak **sıfır ücretli API** kullanır:
+1. **Groq (Ücretsiz Kota):** `qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b`
+2. **Cloudflare Workers AI (10.000 Neuron/gün):** `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, `@cf/qwen/qwen3.8-27b`, `@cf/openai/gpt-oss-120b`, `@cf/google/gemma-4-26b-a4b-it`, `@cf/zai-org/glm-4.7-flash`
+3. **OpenRouter `:free`:** `google/gemma-4-26b-a4b-it:free`, `google/gemma-4-31b-it:free`, `z-ai/glm-5.3:free`
+4. **Opsiyonel Ücretsiz/OSS Kanallar (env anahtarı eklendiğinde otomatik aktif):** Cerebras, SambaNova, NVIDIA NIM, Google AI Studio, Hugging Face Router, Mistral, Cohere, GitHub Models, Self-hosted Ollama/vLLM (`LOCAL_LLM_BASE_URL`).
 
-### Derleme Akışı
-
-```
-Notion Row (JSON)
-    ↓
-build.py <notion_row.json>
-    ↓
-parser.parse_ozet(ozet) → clippings[]
-    ↓
-build_edition(row, state) → edition
-    ↓
-render_site(state)
-    ├── front.html → index.html, sayi/N.html
-    ├── article.html → articles/slug.html
-    ├── archive.html → arsiv.html
-    ├── write_json_api() → api/*.json
-    └── write_rss() → feed.xml
-```
-
-### İçerik Kaynağı
-
-- **Notion:** "Sabah Bülteni Arşivi" veritabanı
-- **Alanlar:** tarih, gun, baslik, ozet, notion_page_url
-- **Parser:** "ozet" alanını tekil haberlere ayırır (başlık + kaynak + içerik)
-- **Sayı başına ~30-35 haber**
-
-### API Çıktıları
-
-| Dosya | Açıklama |
-|-------|----------|
-| `api/index.json` | Tüm sayıların listesi |
-| `api/latest.json` | Son sayının detayı |
-| `api/1.json` | Sayı 1 detayı |
-| `api/2.json` | Sayı 2 detayı |
-| `api/3.json` | Sayı 3 detayı |
-| `api/4.json` | Sayı 4 detayı |
-| `feed.xml` | RSS 2.0 (son 60 haber) |
-
-## 📦 Özellikler
-
-### Tamamlanan
-
-1. **Statik Site Generator:**
-   - Notion row'u HTML sayfalarına dönüştürür
-   - Jinja2 template'leri (front, article, archive)
-   - Otomatik sayı numaralandırma
-   - Idempotent (aynı tarih için tekrar derlemez)
-
-2. **JSON API:**
-   - MCP server'ın okuduğu salt-okunur API
-   - Son sayı, tüm sayılar, detay
-
-3. **RSS 2.0 Feed:**
-   - Standart RSS formatı
-   - Son 60 haber
-   - Sabah (08:00) ve Akşam (22:00) yayın saatleri
-
-4. **Nginx Sunucu:**
-   - Docker container (nginx:alpine)
-   - Statik dosya sunumu
-   - HTTP/2 desteği
-
-5. **Notion Senkronizasyonu:**
-   - notion_sync.py ile Notion verilerini çeker
-   - Otomatik sayı atama
-
-### Planlanan (Owner Talimatı)
-
-1. **n8n'den Bağımsızlaştırma:**
-   - Subscribe/unsubscribe otomasyonları
-   - Kendi içinde çalışır durumda olmalı
-   - n8n bağımlılığı kaldırılacak
-
-2. **İçerik Zenginleştirme:**
-   - Daha fazla haber kaynağı
-   - Kategoriler (ekonomi, spor, teknoloji, siyaset)
-   - Görsel desteği
-
-3. **App'leştirme:**
-   - Mobil uygulama (React Native / Flutter)
-   - Push bildirim
-   - Offline okuma
-
-4. **Monetizasyon:**
-   - Abonelik modeli
-   - Premium içerik
-   - Reklam entegrasyonu
-
-## 🔄 Deployment
-
-### Mevcut Durum
-
-- **Container:** `kidaily-website` (nginx:alpine)
-- **Port:** 80 (Nginx Proxy Manager üzerinden 443)
-- **Proxy:** `daily.kibusiness.co` → kidaily-website:80
-
-### Yeni Sayı Yayınlama
-
+Sağlayıcı durumu ve canlı test için:
 ```bash
-cd /opt/ki-ecosystem/apps/Ki_Daily
-python3 generator/build.py generator/incoming/2026-08-30.json
+cd /opt/ki-ecosystem/apps/Ki_Daily/pipeline
+./venv/bin/python3 llm_router.py --status
+./venv/bin/python3 llm_router.py --probe
 ```
 
-### Otomatik Yayın (n8n → Kendi içine dönüştürülecek)
-
-```bash
-# Şu an n8n ile tetikleniyor
-# İleride kendi cron job ile:
-0 8 * * * cd /opt/ki-ecosystem/apps/Ki_Daily && python3 generator/build.py ...
-```
-
-## 📋 Kritik Dosya Yolları
-
-```
-/opt/ki-ecosystem/apps/Ki_Daily/
-├── generator/
-│   ├── build.py             ← Ana derleyici
-│   ├── parser.py            ← Özet parser'ı
-│   ├── notion_sync.py       ← Notion sync
-│   ├── templates/           ← Jinja2 template'leri
-│   ├── state/               ← Durum dosyaları
-│   └── incoming/            ← Gelen JSON'lar
-├── dist/                    ← Derlenmiş site
-│   ├── index.html
-│   ├── sayi/*.html
-│   ├── articles/*.html
-│   ├── api/*.json
-│   ├── arsiv.html
-│   └── feed.xml
-├── n8n/                     ← n8n otomasyonları (kaldırılacak)
-├── watcher/                 ← Dosya izleyici
-├── docker-compose.yml       ← Nginx container
-└── nginx.conf               ← Nginx config
-```
-
-## 🎯 Owner Talimatı
-
-> "Proje güzel içerik kısıtlı şu anda ama genel olarak çalışıyor. İçerikleri zenginleştirip subscribe-unsubscribe gibi otomasyonlar n8n'den bağımsızlaştırılması tamamen kendi içinde çalışır durumda olmalı, sonra app'leştirip satışını yapabiliriz belki."
-
-**Durum:** 🟢 ÇALIŞIYOR — 4 sayı yayınlandı, RSS feed aktif, JSON API hazır.
-
-## ✅ Next Actions
-
-1. [x] Analiz tamamlandı — proje dosyaları yazıldı
-2. [ ] n8n bağımlılığını kaldır (kendi cron job)
-3. [ ] Subscribe/unsubscribe motoru yaz
-4. [ ] İçerik zenginleştirme (kategoriler, görseller)
-5. [ ] GitHub repo oluştur (`ki-daily`) + push
-6. [ ] App'leştirme planı (React Native / Flutter)
+Halka açık vakıf hibeleri ve kredi programları için [OPEN_SOURCE_AI_GRANTS.md](./OPEN_SOURCE_AI_GRANTS.md) dosyasına bakın.
