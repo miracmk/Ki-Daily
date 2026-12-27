@@ -74,6 +74,36 @@ Proje **aylık 100 ₺ Pro Destekçi** gibi sürdürülebilir bir gelir modeli b
 - [x] `LICENSE` (MIT) dosyası repo kökünde mevcut.
 - [x] `README.md` ve `/hakkinda` sayfasında projenin **açık kaynaklı, özelleştirilebilir bir haber derleyici** olduğu açıkça belirtildi.
 - [x] `Pro Destekçi (100 ₺/ay)` gelirinin yalnızca AI, sunucu ve e-posta giderlerini finanse ettiği şeffaf biçimde belgelendi (`/pro`).
-- [x] `LICENSE`, `README.md`, `OPEN_SOURCE_AI_GRANTS.md` ve güncel kod `github.com/miracmk/Ki-Daily` deposuna push edildi.
-- [ ] GitHub depo ayarlarından (`Settings → General → Danger Zone`) görünürlüğü `Private → Public` yapmak (başvuru formlarında açık repo URL'si istenir).
-- [x] `/hakkinda`, `/pro` ve `https://files.kibusiness.co/` canlı URL'leri yayınlandı.
+- [x] `LICENSE`, `README.md`, `OPEN_SOURCE_AI_GRANTS.md` ve güncel kod `github.com/miracmk/Ki-Daily` deposuna push edildi (tüm git geçmişi gizli anahtar taramasından temiz geçti).
+- [ ] GitHub depo ayarlarından (`https://github.com/miracmk/Ki-Daily/settings` → *Danger Zone → Change visibility → Public*) görünürlüğü **Public** yapmak (VPS'teki GitHub token'ları `401` döndüğü için bu tek adım web arayüzünden yapılmalıdır).
+- [x] `/hakkinda`, `/pro` ve `https://files.kibusiness.co/` canlı URL'leri başvuru açıklamalarına eklendi.
+
+---
+
+## 5. Hazır Başvuru Açıklaması Metinleri (Kopyala-Yapıştır)
+
+### 5.1 English — Grant & Startup/OSS Credit Application Description
+
+**Short Pitch (1–2 sentences):**
+> **Ki Business Daily** (`https://daily.kibusiness.co`) is an MIT-licensed open-source, customizable news aggregator and filtering engine (`https://github.com/miracmk/Ki-Daily`). It does not produce original journalism; instead, it collects verified RSS feeds across 12 regions and 25 topics, summarizes them using open-weight AI models, links directly to original publishers, and sustains AI/hosting costs via an optional 100 TRY/month (~$3/mo) Pro Supporter tier (`https://daily.kibusiness.co/pro`).
+
+**Full Application Description (NLnet NGI0 / Cloudflare OSS & Startups / AWS Activate / Google for Startups / OpenAI / Anthropic / Mozilla):**
+- **Project Name:** Ki Business Daily
+- **License:** MIT Open Source (`https://github.com/miracmk/Ki-Daily`)
+- **Live App:** `https://daily.kibusiness.co`
+- **Open-Source Identity & Architecture:** `https://daily.kibusiness.co/hakkinda`
+- **Transparent Free / Pro Sustainability Model:** `https://daily.kibusiness.co/pro`
+- **Public Documentation & Grant Pack:** `https://files.kibusiness.co`
+- **Summary:** Ki Business Daily is an open-source, customizable news curation and filtering engine built for transparent, ad-free access to global and regional business, legal, and technology news. It polls 160 verified RSS feeds with `ETag`/`If-Modified-Since` caching, classifies and summarizes items via a multi-provider open-weight AI router (Groq, Cloudflare Workers AI, OpenRouter `:free`, plus optional Cerebras/SambaNova/NVIDIA/Google AI/Hugging Face/self-hosted Ollama), and always links back to the original publisher. Core reading, 30-minute live streams, and morning/evening digests are 100% free; advanced multi-region/multi-topic combinations, keyword include/exclude rules, and saved filter presets are offered under a low-cost Pro Supporter plan (`100 TRY/month`) solely to cover AI inference quotas, VPS hosting, and email delivery costs. Zero ad tracking, zero data brokering.
+
+### 5.2 Türkçe — Hibe & Kredi Başvuru Açıklaması
+
+**Kısa Açıklama:**
+> **Ki Business Daily** (`https://daily.kibusiness.co`), MIT lisanslı açık kaynaklı, özelleştirilebilir bir haber derleme ve filtreleme motorudur (`https://github.com/miracmk/Ki-Daily`). Orijinal habercilik yapmaz; 12 bölge ve 25 konudaki 160 doğrulanmış RSS kaynağını açık ağırlıklı yapay zekâ modelleriyle özetler ve her haberde doğrudan orijinal kaynağa bağlantı verir. Temel kullanım tamamen ücretsizdir; yalnızca AI ve sunucu giderlerini finanse etmek için aylık 100 ₺ Pro Destekçi planı sunulur (`https://daily.kibusiness.co/pro`).
+
+**Başvuru Bağlantıları:**
+- Canlı Uygulama: `https://daily.kibusiness.co`
+- Açık Kaynak & Mimari Hakkında: `https://daily.kibusiness.co/hakkinda`
+- Şeffaf Ücretsiz / Pro (100 ₺/ay) Finansman Modeli: `https://daily.kibusiness.co/pro`
+- GitHub (MIT): `https://github.com/miracmk/Ki-Daily`
+- İndirilebilir Rehber & Dokümanlar: `https://files.kibusiness.co`
