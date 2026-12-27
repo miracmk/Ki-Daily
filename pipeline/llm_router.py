@@ -320,7 +320,11 @@ def _call_openai_compat(
     if resp.status_code >= 400:
         _apply_http_cooldown(provider, model, resp, state)
     resp.raise_for_status()
-    data = resp.json()
+    try:
+        data = resp.json()
+    except Exception as exc:
+        _set_cooldown(provider, model, _AUTH_FAIL_COOLDOWN, state)
+        raise RuntimeError(f"{provider}/{model}: JSON olmayan yanıt ({resp.headers.get('Content-Type', '')})") from exc
     if data.get("error"):
         raise RuntimeError(f"{provider}/{model}: {str(data['error'])[:250]}")
     return _extract_openai_message_content(data, f"{provider}/{model}")

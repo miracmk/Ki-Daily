@@ -69,7 +69,7 @@ jobs:
 
       - name: Secret hygiene scan
         run: |
-          if git grep -nE "(sk-[A-Za-z0-9]{20}|gsk_[A-Za-z0-9]{15}|cfat_[A-Za-z0-9]{15}|ghp_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY)" -- ':!.github/workflows/ci.yml'; then
+          if git grep -nE "(sk-[A-Za-z0-9]{20}|gsk_[A-Za-z0-9]{15}|cfat_[A-Za-z0-9]{15}|ghp_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)" -- ':!.github/workflows/ci.yml'; then
             echo "Potential secret found!"
             exit 1
           fi
