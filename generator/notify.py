@@ -13,30 +13,28 @@ CREDENTIALS_PATH = "/opt/credentials/kidaily-api.env"
 
 
 def _load_env_fallback(key: str, default: str = "") -> str:
-    """
-    Ortam değişkeni zaten set edilmişse onu kullan; değilse
-    /opt/credentials/kidaily-api.env dosyasından oku.
-
-    KRİTİK: Bu script host cron'u tarafından düz bir process olarak
-    çalıştırılıyor (docker container İÇİNDE DEĞİL) — docker-compose'un
-    env_file mekanizması sadece kidaily-api container'ına bu değerleri
-    veriyor, host'un cron ortamına HİÇ yüklenmiyor. Bu yüzden os.environ
-    her zaman boş dönüyordu ve bildirim sessizce atlanıyordu (bulundu:
-    2026-09-05, "günlük gönderim zinciri cron'da hiç tetiklenmiyor" hatası).
-    """
+    """Read from os.environ, then KIDAILY_ENV_PATH, /opt/credentials/kidaily-api.env, or repo .env."""
     value = os.environ.get(key, "")
     if value:
         return value
-    try:
-        with open(CREDENTIALS_PATH, encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith("#") and "=" in line:
-                    k, v = line.split("=", 1)
-                    if k == key:
-                        return v
-    except Exception:
-        pass
+    candidates = [
+        os.environ.get("KIDAILY_ENV_PATH", ""),
+        CREDENTIALS_PATH,
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"),
+    ]
+    for path in candidates:
+        if not path or not os.path.exists(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line and not line.startswith("#") and "=" in line:
+                        k, v = line.split("=", 1)
+                        if k.strip() == key:
+                            return v.strip().strip('"').strip("'")
+        except Exception:
+            pass
     return default
 
 

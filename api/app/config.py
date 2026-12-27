@@ -39,29 +39,20 @@ class Settings(BaseSettings):
     BOUNCE_LOOKBACK_DAYS: int = int(os.getenv('KIDAILY_BOUNCE_LOOKBACK_DAYS', '7'))
 
     class Config:
-        env_file = '/opt/credentials/kidaily-api.env'
+        env_file = '/opt/credentials/kidaily-api.env' if os.path.exists('/opt/credentials/kidaily-api.env') else '.env'
         env_file_encoding = 'utf-8'
 
 
 @lru_cache()
 def get_settings() -> Settings:
     """Get cached settings instance"""
-    # Load from kidaily-api.env
-    if os.path.exists('/opt/credentials/kidaily-api.env'):
-        with open('/opt/credentials/kidaily-api.env') as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith('#') and '=' in line:
-                    key, value = line.split('=', 1)
-                    os.environ[key] = value
-
-    # Load from kidaily-mail.env
-    if os.path.exists('/opt/credentials/kidaily-mail.env'):
-        with open('/opt/credentials/kidaily-mail.env') as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith('#') and '=' in line:
-                    key, value = line.split('=', 1)
-                    os.environ[key] = value
+    for env_path in ('/opt/credentials/kidaily-api.env', '/opt/credentials/kidaily-mail.env', '.env'):
+        if os.path.exists(env_path):
+            with open(env_path) as f:
+                for line in f:
+                    line = line.strip()
+                    if line and not line.startswith('#') and '=' in line:
+                        key, value = line.split('=', 1)
+                        os.environ.setdefault(key.strip(), value.strip())
 
     return Settings()

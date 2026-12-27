@@ -28,11 +28,11 @@ BUILD_PY = KI_DAILY / "generator" / "build.py"
 
 WEEKDAYS_TR = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
 
-WHATSAPP_CHAT_ID = os.environ.get("KI_DAILY_WHATSAPP_CHAT_ID", "3749657469166@lid")
+WHATSAPP_CHAT_ID = os.environ.get("KI_DAILY_WHATSAPP_CHAT_ID", "")
 WHATSAPP_BRIDGE_URL = os.environ.get("WHATSAPP_BRIDGE_URL", "http://localhost:3000")
 
-NOTION_CREDS_PATH = Path("/opt/credentials/notion.env")
-NOTION_DATA_SOURCE_ID = "0a48d728-cf0a-437d-873e-6edb1eaba2e3"  # Ki Daily Haberler
+NOTION_CREDS_PATH = Path(os.environ.get("NOTION_CREDS_PATH", "/opt/credentials/notion.env"))
+NOTION_DATA_SOURCE_ID = os.environ.get("KI_DAILY_NOTION_DATA_SOURCE_ID", "")
 NOTION_VERSION = "2025-09-03"
 
 
@@ -100,8 +100,7 @@ def run_build(json_path: Path) -> tuple[bool, str]:
 
 def mirror_to_notion(articles: list[dict], vardiya: str, tarih: str) -> None:
     """Best-effort: hata olursa sadece loglar, exception fırlatmaz."""
-    if not NOTION_CREDS_PATH.exists():
-        print("[publish] notion creds yok, mirror atlandı", file=sys.stderr)
+    if not NOTION_DATA_SOURCE_ID or not NOTION_CREDS_PATH.exists():
         return
     try:
         token = None
@@ -145,7 +144,7 @@ def mirror_to_notion(articles: list[dict], vardiya: str, tarih: str) -> None:
 
 def send_whatsapp_summary(articles: list[dict], vardiya: str) -> None:
     """Best-effort: WhatsApp bridge erişilebilirse HTTP POST /send."""
-    if os.environ.get("WHATSAPP_ENABLED", "true").lower() in ("0", "false", "no"):
+    if not WHATSAPP_CHAT_ID or os.environ.get("WHATSAPP_ENABLED", "true").lower() in ("0", "false", "no"):
         return
     try:
         lines = [f"📰 *Ki Daily — {vardiya} Ajansı* ({len(articles)} haber)\n"]

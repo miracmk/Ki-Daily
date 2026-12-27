@@ -1,0 +1,38 @@
+# Standalone Self-Host Docker Compose for Ki Business Daily
+# Usage:
+#   cp .env.example .env
+#   docker compose -f docker-compose.selfhost.yml up -d --build
+
+services:
+  website:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./dist:/usr/share/nginx/html:ro
+    networks:
+      - kidaily-selfhost
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./.env
+    environment:
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./api/data:/app/data
+    expose:
+      - "8000"
+    depends_on:
+      - website
+    networks:
+      - kidaily-selfhost
+
+networks:
+  kidaily-selfhost:
+    driver: bridge

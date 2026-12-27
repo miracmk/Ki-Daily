@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pipeline test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests feedparser
+
+      - name: Verify required OSS & governance files
+        run: |
+          for f in LICENSE README.md GOVERNANCE.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md .env.example docker-compose.selfhost.yml; do
+            test -s "$f" || (echo "Missing required file: $f" && exit 1)
+          done
+
+      - name: Syntax check Python modules
+        run: |
+          python -m py_compile \
+            pipeline/llm_router.py \
+            pipeline/sources.py \
+            pipeline/ingest.py \
+            pipeline/writer.py \
+            pipeline/publish.py \
+            pipeline/live_sync.py \
+            pipeline/env_loader.py \
+            pipeline/quality_gate.py \
+            pipeline/pipeline_lock.py \
+            pipeline/rss_healthcheck.py \
+            pipeline/db_maintenance.py \
+            generator/build.py \
+            generator/notify.py
+
+      - name: Validate RSS sources schema
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path.insert(0, "pipeline")
+          import sources
+          total = 0
+          for group_name, mapping in (("FEEDS", sources.FEEDS), ("TOPIC_FEEDS", sources.TOPIC_FEEDS)):
+              assert isinstance(mapping, dict) and mapping, f"{group_name} empty"
+              for key, items in mapping.items():
+                  for entry in items:
+                      assert isinstance(entry, tuple) and len(entry) == 2, f"Bad tuple in {group_name}[{key}]"
+                      name, url = entry
+                      assert isinstance(name, str) and name.strip()
+                      assert isinstance(url, str) and url.startswith(("http://", "https://")), f"Bad URL: {url}"
+                      total += 1
+          print(f"Validated {total} RSS feed definitions OK")
+          PY
+
+      - name: Run pipeline unit tests
+        run: python -m unittest discover -s pipeline/tests -v
+
+      - name: Secret hygiene scan
+        run: |
+          if git grep -nE "(sk-[A-Za-z0-9]{20}|gsk_[A-Za-z0-9]{15}|cfat_[A-Za-z0-9]{15}|ghp_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY)" -- ':!.github/workflows/ci.yml'; then
+            echo "Potential secret found!"
+            exit 1
+          fi
+          echo "Secret scan clean"

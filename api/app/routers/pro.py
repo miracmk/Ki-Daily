@@ -35,7 +35,9 @@ async def get_pro_plan():
         "project": "Ki Business Daily",
         "license": "MIT",
         "is_open_source": True,
-        "nature": "Özelleştirilebilir açık kaynak haber derleme ve filtreleme motoru (orijinal habercilik yapmaz, doğrudan kaynağa yönlendirir).",
+        "non_profit": True,
+        "governance_url": "https://github.com/miracmk/Ki-Daily/blob/main/GOVERNANCE.md",
+        "nature": "Kâr amacı gütmeyen, özelleştirilebilir açık kaynak haber derleme ve filtreleme motoru (orijinal habercilik yapmaz, doğrudan kaynağa yönlendirir).",
         "free_plan": {
             "code": "free",
             "label": "Ücretsiz",
@@ -54,7 +56,7 @@ async def get_pro_plan():
             "price_try": 100,
             "currency": "TRY",
             "period": "monthly",
-            "purpose": "Aylık 100 ₺ katkı yalnızca AI model çıkarım kotaları, VPS/veritabanı barındırma ve e-posta dağıtım giderlerini finanse etmek içindir.",
+            "purpose": "Kâr amacı gütmeyen açık kaynak model: Aylık 100 ₺ katkı yalnızca AI/sunucu/e-posta altyapı giderlerini ve aktif geliştirme/bakım emeği için ölçülü maaşı finanse eder; kâr dağıtımı yapılmaz.",
             "features": [
                 "Çoklu bölge + çoklu konu kombinasyon filtresi",
                 "Özel anahtar kelime dahil et / hariç tut filtresi",
