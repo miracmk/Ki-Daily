@@ -75,7 +75,7 @@ Proje **aylık 100 ₺ Pro Destekçi** gibi sürdürülebilir bir gelir modeli b
 - [x] `README.md` ve `/hakkinda` sayfasında projenin **açık kaynaklı, özelleştirilebilir bir haber derleyici** olduğu açıkça belirtildi.
 - [x] `Pro Destekçi (100 ₺/ay)` gelirinin yalnızca AI, sunucu ve e-posta giderlerini finanse ettiği şeffaf biçimde belgelendi (`/pro`).
 - [x] `LICENSE`, `README.md`, `OPEN_SOURCE_AI_GRANTS.md` ve güncel kod `github.com/miracmk/Ki-Daily` deposuna push edildi (tüm git geçmişi gizli anahtar taramasından temiz geçti).
-- [ ] GitHub depo ayarlarından (`https://github.com/miracmk/Ki-Daily/settings` → *Danger Zone → Change visibility → Public*) görünürlüğü **Public** yapmak (VPS'teki GitHub token'ları `401` döndüğü için bu tek adım web arayüzünden yapılmalıdır).
+- [x] GitHub deposu (`https://github.com/miracmk/Ki-Daily`) **Public** olarak doğrulandı (`private=false`).
 - [x] `/hakkinda`, `/pro` ve `https://files.kibusiness.co/` canlı URL'leri başvuru açıklamalarına eklendi.
 
 ---
